@@ -367,10 +367,10 @@ def test_restart_restores_only_enabled_maintenance(monkeypatch):
     assert starts == []
     login.save_maintenance(enabled=True)
     login.resume()
-    assert starts == [{"automatic": True}]
+    assert starts == [{"automatic": True, "method": "sms"}]
     login.stop()
     login.resume()
-    assert starts == [{"automatic": True}]
+    assert starts == [{"automatic": True, "method": "sms"}]
 
 
 def test_service_shutdown_preserves_opt_in_but_manual_stop_disables_it():
@@ -699,7 +699,7 @@ def test_run_wrong_then_correct_code_waits_for_new_response(school_page, monkeyp
         const wrong=this.querySelector('[formcontrolname=code]').value==='wrong';
         setTimeout(() => location.href=wrong ? '/backstage/cas/login?failed=1' : 'ENTRY', 1400)">
         <input formcontrolname="username"><input formcontrolname="code">
-        <button type="button">获取验证码</button><button type="submit">登录</button></form>'''.replace("ENTRY", entry)
+        <button type="button" onclick="this.textContent=\'60秒后重新获取\'">获取验证码</button><button type="submit">登录</button></form>'''.replace("ENTRY", entry)
 
     def route_school(route):
         url = route.request.url
@@ -790,3 +790,332 @@ def test_successful_manual_login_restores_automatic_alerts(monkeypatch):
     login._verify_and_mark_connected(None, None, worker, "13800138000")
     login.update("ready_for_code", "会话失效需要重新登录")
     assert events == ["connected", "needs_login"]
+
+
+@pytest.mark.parametrize("raw", ["null", "{}", "[]", "[[1.1,0]]", "[[true,0]]", "[[0,0,0]]", "[[NaN,0]]", "[[0,Infinity]]"])
+def test_manual_gesture_rejects_invalid_coordinates(raw):
+    with pytest.raises(AcademicError) as error:
+        login.validate_gesture(raw)
+    assert error.value.status == 422
+
+
+def test_manual_gesture_requires_current_challenge_and_job(monkeypatch):
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state="waiting_qr")
+    with pytest.raises(AcademicError):
+        login.command("interact", "job", "[[0.1,0.2]]")
+    login._state["state"] = "security_verification"
+    with pytest.raises(AcademicError):
+        login.command("interact", "old-job", "[[0.1,0.2]]")
+    login.command("interact", "job", "[[0.1,0.2],[0.4,0.2]]")
+    assert login._commands.get_nowait() == ("interact", "[[0.1,0.2],[0.4,0.2]]")
+
+
+def test_login_method_commands_do_not_trigger_sms(monkeypatch):
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state="ready_for_code", resend_after=time.monotonic()+60)
+    login.command("switch_wechat", "job")
+    assert login._commands.get_nowait() == ("switch_wechat", "")
+    login._state["state"] = "waiting_qr"
+    with pytest.raises(AcademicError):
+        login.command("send_code", "job")
+    login.command("refresh_qr", "job")
+    assert login._commands.get_nowait() == ("refresh_qr", "")
+
+
+def test_sms_confirmation_requires_school_countdown(school_page):
+    school_page.set_content('<form><input formcontrolname="code"><button>获取验证码</button></form>')
+    assert not login.sms_sent(school_page)
+    school_page.locator("button").evaluate("(e) => e.textContent = '重新获取验证码'")
+    assert not login.sms_sent(school_page)
+    school_page.locator("button").evaluate("(e) => e.textContent = '59s后重新获取'")
+    assert login.sms_sent(school_page)
+    school_page.locator("button").evaluate("(e) => e.textContent = '获取验证码'")
+    assert not login.sms_sent(school_page)
+
+
+def test_qr_login_captures_current_school_code_without_sms(school_page):
+    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YgAAAABJRU5ErkJggg=="
+    school_page.route("https://auth.ccsut.cn/**", lambda route: route.fulfill(
+        body=f'<button role="tab">扫码登录</button><img alt="打开微信，扫码登录" width="160" height="160" src="data:image/png;base64,{pixel}">',
+        content_type="text/html; charset=utf-8"))
+    school_page.goto("https://auth.ccsut.cn/backstage/cas/login")
+    login._state.update(job_id="qr-job", state="starting", login_method="wechat")
+    assert login.select_login(school_page, "")
+    assert login.status()["state"] == "waiting_qr"
+    assert login.status()["frame_job"] == "qr-job"
+    assert (login.DIRECTORY / "login-interaction.png").is_file()
+    assert not login._commands.qsize()
+
+
+def test_interaction_capture_hides_inputs_but_keeps_puzzle(school_page, monkeypatch):
+    school_page.route("https://auth.ccsut.cn/**", lambda route: route.fulfill(
+        body='<input value="private"><canvas width="100" height="100"></canvas><div>安全验证</div>',
+        content_type="text/html; charset=utf-8"))
+    school_page.goto("https://auth.ccsut.cn/backstage/cas/login")
+    original = school_page.screenshot
+    def screenshot(**kwargs):
+        assert school_page.locator("input").evaluate("(e)=>getComputedStyle(e).visibility") == "hidden"
+        assert school_page.locator("canvas").evaluate("(e)=>getComputedStyle(e).visibility") == "visible"
+        return original(**kwargs)
+    monkeypatch.setattr(school_page, "screenshot", screenshot)
+    assert login.security_visible(school_page)
+    assert login.capture_interaction(school_page)
+    assert school_page.locator("input").evaluate("(e)=>getComputedStyle(e).visibility") == "visible"
+
+
+def test_frame_endpoint_rejects_old_job_and_completed_login(monkeypatch):
+    from fastapi import HTTPException
+
+    from app.routers.academic import school_login_frame
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="new", frame_job="new", state="waiting_qr")
+    with pytest.raises(HTTPException) as error:
+        school_login_frame(job_id="old", admin={})
+    assert error.value.status_code == 409
+    login._state["state"] = "connected"
+    with pytest.raises(HTTPException):
+        school_login_frame(job_id="new", admin={})
+
+
+def test_run_qr_login_reaches_verified_connection_without_sms(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    entry = "https://tls.ccsut.cn/admin/jwxtgld/kbcx/xskblist"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YgAAAABJRU5ErkJggg=="
+    html = f"""<meta charset="utf-8"><button role="tab"
+        onclick="setTimeout(()=>location.href='{entry}',1600)">扫码登录</button>
+        <img alt="打开微信，扫码登录" width="160" height="160" src="data:image/png;base64,{pixel}">"""
+    context = school_page.context
+
+    def route_school(route):
+        if route.request.url == login.SCHOOL_HOME:
+            route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+        elif route.request.url == entry:
+            route.fulfill(body='<input id="xm"><div class="list_sslct"></div>', content_type="text/html")
+        else:
+            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    states = []
+    original = login.update
+
+    def update(state, message, **details):
+        original(state, message, **details)
+        states.append(state)
+        if state == "connected":
+            login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "13800138000"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=lambda *a: None))
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="wechat")
+    timer = threading.Timer(12, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+    assert "waiting_qr" in states, states
+    assert "connected" in states, states
+    assert not set(states) & {"ready_for_code", "sending_code", "waiting_code", "submitting"}
+
+
+def test_realtime_pointer_coalesces_moves_preserving_down_up(monkeypatch):
+    import json
+
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state="security_verification")
+    for event in [{"type": "down", "x": 0.1, "y": 0.3},
+                  *({"type": "move", "x": n/100, "y": 0.3} for n in range(20, 60)),
+                  {"type": "up", "x": 0.6, "y": 0.3}]:
+        login.command("pointer", "job", json.dumps(event))
+    assert login._state["state"] == "security_verification"
+    events = [json.loads(login._commands.get_nowait()[1]) for _ in range(login._commands.qsize())]
+    assert [event["type"] for event in events] == ["down", "move", "up"]
+    assert events[1]["x"] == 0.59
+
+
+@pytest.mark.parametrize("raw", ['{}', '{"type":"click","x":0,"y":0}', '{"type":"down","x":2,"y":0}'])
+def test_realtime_pointer_rejects_invalid_events(raw):
+    with pytest.raises(AcademicError):
+        login.validate_pointer(raw)
+
+
+@pytest.mark.parametrize("state", ["sms_unconfirmed", "sending_code"])
+def test_received_sms_can_be_submitted_when_send_result_is_unconfirmed(monkeypatch, state):
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state=state)
+    login.command("submit_code", "job", "123456")
+    assert login._commands.get_nowait() == ("submit_code", "123456")
+    assert login._state["state"] == "processing"
+
+
+def test_full_command_queue_preserves_recoverable_state(monkeypatch):
+    monkeypatch.setattr(login, "_thread", Running())
+    monkeypatch.setattr(login, "_commands", queue.Queue(maxsize=1))
+    login._commands.put(("pointer", '{"type":"move","x":0.1,"y":0.2}'))
+    login._state.update(job_id="job", state="waiting_code")
+    with pytest.raises(AcademicError) as error:
+        login.command("submit_code", "job", "123456")
+    assert error.value.status == 429
+    assert login._state["state"] == "waiting_code"
+    assert "last_activity" not in login._state
+
+
+@pytest.mark.parametrize("state", ["waiting_code", "sending_code", "connected"])
+def test_final_mouse_release_is_harmless_after_challenge_completes(monkeypatch, state):
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state=state)
+    login.command("pointer", "job", '{"type":"up","x":0.4,"y":0.2}')
+    assert login._state["state"] == state
+    assert login._commands.empty()
+
+
+def test_only_accepted_actions_extend_login_activity(monkeypatch):
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state="waiting_code")
+    with pytest.raises(AcademicError):
+        login.command("submit_code", "old", "123456")
+    assert "last_activity" not in login._state
+    login.command("submit_code", "job", "123456")
+    assert login._state["last_activity"] > 0
+    assert "last_activity" not in login.status()
+
+
+def test_automatic_resume_remembers_selected_login_method(monkeypatch):
+    login.save_maintenance(enabled=True, login_method="wechat")
+    calls = []
+    monkeypatch.setattr(login, "start", lambda **kw: calls.append(kw))
+    login.resume()
+    assert calls == [{"automatic": True, "method": "wechat"}]
+
+
+def test_automatic_resume_falls_back_to_sms_for_unknown_method(monkeypatch):
+    login.save_maintenance(enabled=True, login_method="unknown")
+    calls = []
+    monkeypatch.setattr(login, "start", lambda **kw: calls.append(kw))
+    login.resume()
+    assert calls == [{"automatic": True, "method": "sms"}]
+
+
+def test_automatic_qr_recovery_sends_mail_only_when_not_interacting(monkeypatch):
+    events = []
+    monkeypatch.setattr(login.academic_mail, "connection_event", events.append)
+    login.save_maintenance(enabled=True, last_verified_at="2026-10-09T14:00:00+00:00")
+    login._state.update(automatic=True, user_interacting=True)
+    login.update("waiting_qr", "人工切换到扫码")
+    assert events == []
+    login._state.update(automatic=True, user_interacting=False)
+    login.update("waiting_qr", "自动恢复进入扫码")
+    assert events == ["needs_login"]
+
+
+def test_pointer_cancel_returns_to_origin_before_release(school_page, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    context = school_page.context
+    context.route("**/*", lambda route: route.fulfill(
+        body=(f"<script>location.href='{auth}'</script>" if route.request.url == login.SCHOOL_HOME
+              else '<meta charset="utf-8"><div>安全验证</div>'),
+        content_type="text/html; charset=utf-8"))
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    size = school_page.viewport_size
+    mouse_log = []
+    original_move = school_page.mouse.move
+    original_down = school_page.mouse.down
+    original_up = school_page.mouse.up
+
+    def tracked_move(x, y):
+        mouse_log.append(("move", round(x), round(y)))
+        return original_move(x, y)
+
+    def tracked_down():
+        mouse_log.append(("down",))
+        return original_down()
+
+    def tracked_up():
+        mouse_log.append(("up",))
+        res = original_up()
+        login._stop_event.set()
+        return res
+
+    monkeypatch.setattr(school_page.mouse, "move", tracked_move)
+    monkeypatch.setattr(school_page.mouse, "down", tracked_down)
+    monkeypatch.setattr(school_page.mouse, "up", tracked_up)
+
+    captures = []
+    original_capture = login.capture_interaction
+    def tracked_capture(page, qr=False):
+        captures.append(time.monotonic())
+        return original_capture(page, qr=qr)
+
+    monkeypatch.setattr(login, "capture_interaction", tracked_capture)
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "13800138000"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY="https://tls.ccsut.cn/entry"))
+    login._state.update(job_id="job", state="security_verification", login_method="sms")
+    for event in [{"type": "down", "x": 0.2, "y": 0.5},
+                  {"type": "move", "x": 0.6, "y": 0.5},
+                  {"type": "cancel", "x": 0.6, "y": 0.5}]:
+        login._commands.put(("pointer", json.dumps(event)))
+    timer = threading.Timer(12, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    origin_xy = (round(0.2 * size["width"]), round(0.5 * size["height"]))
+    drag_xy = (round(0.6 * size["width"]), round(0.5 * size["height"]))
+    assert mouse_log == [
+        ("move", *origin_xy),
+        ("down",),
+        ("move", *drag_xy),
+        ("move", *origin_xy),
+        ("up",),
+    ]
+    assert len(captures) <= 2
+
+
+def test_qr_capture_prefers_two_code_panel_including_status_prompts(school_page):
+    from PIL import Image
+
+    pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YgAAAABJRU5ErkJggg=="
+    school_page.route("https://auth.ccsut.cn/**", lambda route: route.fulfill(
+        body=f'''<meta charset="utf-8"><div class="two-code" style="width:220px;height:260px;background:#fff">
+            <img alt="打开微信，扫码登录" width="160" height="160" src="data:image/png;base64,{pixel}">
+            <div id="msg2"><p>二维码已失效</p></div>
+        </div>''',
+        content_type="text/html; charset=utf-8"))
+    school_page.goto("https://auth.ccsut.cn/backstage/cas/login")
+    login._state.update(job_id="qr-job", state="waiting_qr")
+    assert login.capture_interaction(school_page, qr=True)
+    shot = login.DIRECTORY / "login-interaction.png"
+    with Image.open(shot) as captured:
+        assert captured.size == (220, 260)
+    school_page.locator('img[alt="打开微信，扫码登录"]').evaluate("(e) => { e.style.display = 'none'; }")
+    assert login.capture_interaction(school_page, qr=True)
+    assert shot.is_file()

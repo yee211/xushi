@@ -136,3 +136,9 @@ docker compose exec api python scripts/replay_weixin_message.py --account <accou
 重放成功会把死信标记为已解决；重放失败消息会恢复 `dead_letter` 状态、可再次执行重放。保留策略：已解决死信随已完成消息一样保留 30 天，无未解决死信的 `failed`/`dead_letter` 消息行保留 90 天，未解决死信一直保留等待人工处理，均由启动期清理自动执行。
 
 School credential encryption can use a dedicated `ACADEMIC_CREDENTIAL_SECRET` (at least 32 characters). When unset, the first use persists the legacy key as `data/academic/credential.key`, keeping existing ciphertext compatible and future admin-session rotation independent. Back up this private key with the academic data directory. Configure the dedicated secret before saving school credentials; changing it requires re-saving the school connection and login phone. This keeps future admin session rotation independent of school credentials.
+
+
+管理员在 Web 后台「教务管理 → 学校连接」选择短信验证码或微信扫码登录，沿用同一服务器浏览器和加密会话。首次使用仍需保存学校绑定手机号，用于隔离浏览器资料。短信发送遇到滑块时，在后台验证画面中手动拖动；学校按钮出现倒计时后才提示输入短信码。微信二维码由服务器当前认证页裁剪生成，过期时点击刷新，手机确认后自动验证教务连接。两种方式均需使用预期学校账号；扫码不能保证免除学校后续安全验证。验证画面仅超级管理员可访问，绑定当前登录任务，不缓存；无需部署 VNC。
+
+
+登录链路恢复规则：人工验证采用实时鼠标事件转发，离开页面或窗口失焦会松开拖动；连续 10 分钟无有效操作才结束本轮登录。短信发送尚未确认时也可提交手机实际收到的验证码，提交失败保留输入，错误验证码可重试，学校明确提示过期后需重新获取。验证画面刷新失败会重试，不直接中断登录；重启维护时记住上次选择的登录方式并恢复加密浏览器会话。后台对登录请求设置 15 秒等待上限，画面请求为 8 秒；这些是后台请求等待上限，不代表学校短信或二维码的有效期。

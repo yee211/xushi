@@ -561,6 +561,7 @@ async function loadPage() {
 function switchPage(page) {
   if (!$(`${page}Page`)) return
   clearTimeout(academicLoginTimer)
+  academicLoginCleanup()
   clearTimeout(academicSyncTimer)
   clearTimeout(directoryTimer)
   state.page = page
@@ -707,6 +708,7 @@ window.addEventListener('DOMContentLoaded', () => { if(state.token){$('loginView
 
 
 let academicLoginTimer
+let academicLoginCleanup = () => {}
 
 let directoryTimer
 let directoryRevision = 0
@@ -740,12 +742,18 @@ function syncSummary(sync) {
 }
 
 async function loadAcademicConnection() {
+  const schoolApi = (path, options = {}) => api(path, { ...options, signal: AbortSignal.timeout(15000) })
+  academicLoginCleanup()
   clearTimeout(academicLoginTimer)
   const target = $('academicPage')
   target.innerHTML = '<div class="empty">正在检查教务连接…</div>'
-  const [data, login, mail] = await Promise.all([api('/academic/connection'), api('/academic/login/status'), api('/academic/mail')])
+  const [data, login, mail] = await Promise.all([
+    api('/academic/connection', { signal: AbortSignal.timeout(3000) }).catch(() => ({ connected: false, grades: [], message: '学校连接检查暂未完成，可先发起登录', browser: { state: 'checking' } })),
+    schoolApi('/academic/login/status'), schoolApi('/academic/mail')
+  ])
+  if (state.page !== 'academic' || $('academicPage') !== target) return
   const browser = data.browser || { state: 'not_started' }
-  const labels = { connected: '浏览器会话可用', needs_login: '需要管理员重新登录', error: '浏览器检查失败', not_started: '会话维护进程未启动' }
+  const labels = { checking: '学校连接检查暂未完成', connected: '浏览器会话可用', needs_login: '需要管理员重新登录', error: '浏览器检查失败', not_started: '会话维护进程未启动' }
   target.innerHTML = `<div class="glass panel academic-card">
     <div class="academic-header">
       <h2>连接学校账号</h2>
@@ -763,8 +771,14 @@ async function loadAcademicConnection() {
       </div>
       <button class="save academic-btn-save" type="submit">保存手机号</button>
     </form>
+    <label>登录方式
+      <select id="schoolLoginMethod">
+        <option value="sms">短信验证码登录</option>
+        <option value="wechat">微信扫码登录</option>
+      </select>
+    </label>
     <div class="academic-actions-bar">
-      <button id="schoolLoginStart" class="btn-primary" ${!login.saved || login.running ? 'disabled' : ''}>启动维护 / 验证码登录</button>
+      <button id="schoolLoginStart" class="btn-primary" ${!login.saved || login.running ? 'disabled' : ''}>启动维护 / 登录</button>
       <button id="schoolLoginStop" class="btn-warning" ${!login.running && !login.maintenance_enabled ? 'disabled' : ''}>停止维护</button>
       <button id="schoolDeleteCredentials" class="btn-danger" ${!login.saved || login.running ? 'disabled' : ''}>删除手机号</button>
     </div>
@@ -778,9 +792,16 @@ async function loadAcademicConnection() {
         <button type="submit" class="save">提交验证码并登录</button>
       </form>
     </div>
+    <div id="schoolInteraction" class="school-code-box" hidden>
+      <p id="schoolInteractionTip" role="status"></p>
+      <button id="schoolRefreshQr" class="ghost" hidden>刷新二维码</button>
+      <div style="overflow:auto"><img id="schoolInteractionImage" alt="学校登录验证画面" draggable="false" style="max-width:100%;display:block;margin:12px auto;touch-action:none;user-select:none"></div>
+      <p id="schoolGestureStatus" class="meta" role="status"></p>
+    </div>
+    <p id="schoolLoginRemaining" class="meta"></p>
     <p id="schoolQueryStatus" class="meta"></p>
     <p id="schoolLoginError" class="error"></p><div id="schoolDiagnostic" hidden><p class="meta">学校登录页面（输入内容已隐藏）</p><img id="schoolDiagnosticImage" style="max-width:100%;border-radius:12px" alt="学校当前登录页面"></div>
-    <p class="meta school-notice">手机与电脑均可点击「启动维护 / 验证码登录」，等待下方出现获取验证码入口，再输入短信验证码。已有会话可恢复时，无需验证码。停止维护会保留现有查询会话，后续失效时需重新登录。</p>
+    <p class="meta school-notice">选择短信验证码或微信扫码后启动登录。短信遇到安全验证时，请在学校画面中手动拖动滑块；微信扫码需在手机确认，二维码过期可刷新。请使用预期的学校账号。已有会话可恢复时，无需重新登录。停止维护会保留现有查询会话，后续失效时需重新登录。</p>
   </div>
   <div class="glass panel academic-card">
     <h2>QQ 邮件通知</h2>
@@ -814,6 +835,31 @@ async function loadAcademicConnection() {
     </div>
   </details>`
   let latest = login
+  $('schoolLoginMethod').value = login.login_method || 'sms'
+  let interactionUrl = null
+  let interactionVersion = null
+  let gesture = null
+  let pointerQueue = []
+  let sendingPointer = false
+  let lastPointerSent = 0
+  let disposed = false
+  let refreshing = false
+  const viewAlive = () => !disposed && state.page === 'academic' && $('academicPage') === target
+  function cancelGesture() {
+    if (!gesture) return
+    sendPointer('cancel', gesture.point, gesture.job)
+    gesture = null
+    if (viewAlive() && $('schoolGestureStatus')) $('schoolGestureStatus').textContent = '已松开，请重新拖动。'
+  }
+  window.addEventListener('blur', cancelGesture)
+  academicLoginCleanup = () => {
+    cancelGesture()
+    disposed = true
+    clearTimeout(academicLoginTimer)
+    window.removeEventListener('blur', cancelGesture)
+    if (interactionUrl) URL.revokeObjectURL(interactionUrl)
+    if (diagnosticUrl) URL.revokeObjectURL(diagnosticUrl)
+  }
   let revealCodePanel = false
   let actionPending = false
   let diagnosticUrl = null
@@ -850,16 +896,19 @@ async function loadAcademicConnection() {
   }
   async function refreshLogin() {
     clearTimeout(academicLoginTimer)
-    if (state.page !== 'academic') return
+    if (!viewAlive() || refreshing) return
+    refreshing = true
     try {
-      latest = await api('/academic/login/status')
-      if (state.page !== 'academic' || !$('schoolLoginStatus')) return
+      const fresh = await schoolApi('/academic/login/status')
+      if (!viewAlive()) return
+      latest = fresh
+      if (!viewAlive() || !$('schoolLoginStatus')) return
       const previousState = $('schoolLoginStatus').dataset.state
       $('schoolLoginStatus').dataset.state = latest.state
       $('schoolLoginStatus').style.color = latest.state === 'connected' ? '#16804a' : ''
       if (latest.state === 'connected' && previousState !== 'connected') toast('学校账号连接成功，自动维护已启动')
       if (latest.state === 'needs_login' && previousState !== 'needs_login') toast('学校连接需要人工登录，请重新发起登录')
-      const maintenanceLabels = { connected: '正常维护', retrying: '等待自动重试', recovering: '正在恢复', checking: '正在验证', needs_login: '等待人工登录', ready_for_code: '等待获取验证码', waiting_code: '等待输入验证码', manual_waiting: '等待人工登录', stopped: '已停止', not_started: '未启动', error: '维护异常' }
+      const maintenanceLabels = { connected: '正常维护', retrying: '等待自动重试', recovering: '正在恢复', checking: '正在验证', needs_login: '等待人工登录', ready_for_code: '等待获取验证码', waiting_code: '等待输入验证码', manual_waiting: '等待人工登录', waiting_qr: '等待微信扫码', security_verification: '等待安全验证', sending_code: '确认短信发送中', sms_unconfirmed: '短信发送未确认', stopped: '已停止', not_started: '未启动', error: '维护异常' }
       $('schoolMaintenanceTag').textContent = maintenanceLabels[latest.state] || '正在登录'
       $('schoolMaintenanceTag').className = 'tag ' + (latest.state === 'connected' ? 'good' : ['needs_login', 'error'].includes(latest.state) ? 'bad' : 'processing')
       $('schoolMaintenanceSummary').textContent = `${latest.maintenance_enabled ? '已启用重启自动恢复' : '自动维护未启用'} · 最近验证成功：${timeText(latest.last_verified_at)}${latest.next_retry_at ? ' · 下次重试：' + timeText(latest.next_retry_at) : ''}${latest.error_type ? ' · 异常类型：' + latest.error_type : ''}`
@@ -869,23 +918,67 @@ async function loadAcademicConnection() {
       }
       const diagnosticKey = latest.state + ':' + latest.checked_at
       if (latest.diagnostic && diagnosticState !== diagnosticKey) {
-        diagnosticState = diagnosticKey
-        const response = await fetch('/api/admin/academic/login/diagnostic', { headers: { Authorization: 'Bearer ' + state.token } })
-        if (response.ok && $('schoolDiagnosticImage')) {
-          if (diagnosticUrl) URL.revokeObjectURL(diagnosticUrl)
-          diagnosticUrl = URL.createObjectURL(await response.blob())
-          $('schoolDiagnosticImage').src = diagnosticUrl
-          $('schoolDiagnostic').hidden = false
+        try {
+          const response = await fetch('/api/admin/academic/login/diagnostic', { headers: { Authorization: 'Bearer ' + state.token }, signal: AbortSignal.timeout(8000) })
+          if (response.ok && viewAlive() && $('schoolDiagnosticImage')) {
+            diagnosticState = diagnosticKey
+            if (diagnosticUrl) URL.revokeObjectURL(diagnosticUrl)
+            diagnosticUrl = URL.createObjectURL(await response.blob())
+            $('schoolDiagnosticImage').src = diagnosticUrl
+            $('schoolDiagnostic').hidden = false
+          }
+        } catch {}
+      }
+      const interactive = ['waiting_qr', 'security_verification'].includes(latest.state)
+      $('schoolInteraction').hidden = !interactive
+      $('schoolRefreshQr').hidden = latest.state !== 'waiting_qr'
+      $('schoolRefreshQr').disabled = actionPending || sendingPointer
+      if (latest.frame_error && !gesture) $('schoolGestureStatus').textContent = latest.frame_error
+      $('schoolInteractionTip').textContent = latest.state === 'waiting_qr'
+        ? '用微信扫一扫并在手机确认。手机访问本页时，可使用另一台设备显示二维码。过期后点击刷新。'
+        : '请在画面上手动拖动学校滑块；也可点击画面中的刷新图标。操作提交后等待结果。'
+      if (!interactive) {
+        $('schoolInteractionImage').removeAttribute('src')
+        if (interactionUrl) URL.revokeObjectURL(interactionUrl)
+        interactionUrl = null
+        interactionVersion = null
+      } else if (latest.frame_version && latest.frame_version !== interactionVersion) {
+        const job = latest.job_id
+        const version = latest.frame_version
+        try {
+          const response = await fetch('/api/admin/academic/login/frame?job_id=' + encodeURIComponent(job), { headers: { Authorization: 'Bearer ' + state.token }, cache: 'no-store', signal: AbortSignal.timeout(8000) })
+          if (response.ok) {
+            const blob = await response.blob()
+            if (viewAlive() && $('schoolInteractionImage') && latest.job_id === job) {
+              if (interactionUrl) URL.revokeObjectURL(interactionUrl)
+              interactionUrl = URL.createObjectURL(blob)
+              interactionVersion = version
+              $('schoolInteractionImage').src = interactionUrl
+              if (!latest.frame_error && !gesture && $('schoolGestureStatus') && $('schoolGestureStatus').textContent === '验证画面加载失败，正在重试') {
+                $('schoolGestureStatus').textContent = ''
+              }
+            }
+          } else if (viewAlive() && $('schoolGestureStatus') && !gesture) {
+            $('schoolGestureStatus').textContent = '验证画面暂未更新，正在重试'
+          }
+        } catch {
+          if (viewAlive() && $('schoolGestureStatus') && !gesture) {
+            $('schoolGestureStatus').textContent = '验证画面加载失败，正在重试'
+          }
         }
       }
+      const canSwitch = ['ready_for_code', 'waiting_code', 'waiting_qr', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
+      $('schoolLoginMethod').disabled = actionPending || (latest.running && !canSwitch)
+      if (latest.running && latest.login_method && latest.state !== 'processing') $('schoolLoginMethod').value = latest.login_method
+      $('schoolLoginRemaining').textContent = latest.login_remaining_seconds > 0 && latest.running && latest.state !== 'connected' ? '本轮剩余约 ' + Math.ceil(latest.login_remaining_seconds / 60) + ' 分钟（操作后延长）' : ''
       $('schoolLoginStatus').textContent = latest.message + (latest.page_host ? ' · 当前页面：' + latest.page_host : '') + (latest.checked_at ? ' · ' + new Date(latest.checked_at).toLocaleString('zh-CN') : '')
       $('schoolCredentialsSummary').textContent = latest.saved ? '手机号已加密保存 · ' + (latest.account || '') : '保存学校绑定手机号后发起验证码登录。'
-      $('schoolCodeForm').querySelector('button').disabled = latest.state !== 'waiting_code'
-      const codeReady = ['ready_for_code', 'waiting_code'].includes(latest.state)
-      const codeVisible = codeReady || (!latest.visible && latest.running && ['starting', 'checking', 'recovering', 'retrying', 'processing', 'submitting', 'continuing'].includes(latest.state))
+      $('schoolCodeForm').querySelector('button').disabled = actionPending || !['waiting_code', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
+      const codeReady = ['ready_for_code', 'waiting_code', 'sms_unconfirmed'].includes(latest.state)
+      const codeVisible = (latest.login_method || $('schoolLoginMethod').value) === 'sms' && (codeReady || (!latest.visible && latest.running && ['starting', 'checking', 'recovering', 'retrying', 'processing', 'submitting', 'continuing', 'sending_code'].includes(latest.state)))
       $('schoolCodePanel').hidden = !codeVisible
-      $('schoolCodeTip').textContent = codeReady ? '学校要求安全验证码' : '正在准备学校登录，请稍候…'
-      $('schoolCodeForm').hidden = !codeReady && !['processing', 'submitting'].includes(latest.state)
+      $('schoolCodeTip').textContent = ['sms_unconfirmed', 'sending_code'].includes(latest.state) ? '正在确认短信发送；如手机已收到验证码，可直接输入并提交' : codeReady ? '通过学校绑定手机号接收短信验证码' : '正在准备学校登录，请稍候…'
+      $('schoolCodeForm').hidden = !codeReady && !['processing', 'submitting', 'sending_code'].includes(latest.state)
       if (revealCodePanel && codeReady) {
         $('schoolCodePanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
         revealCodePanel = false
@@ -895,22 +988,28 @@ async function loadAcademicConnection() {
       $('schoolLoginStop').disabled = !latest.running && !latest.maintenance_enabled
       $('schoolDeleteCredentials').disabled = !latest.saved || latest.running
       $('schoolCredentialsForm').querySelector('button').disabled = latest.running
-      $('schoolSendCode').disabled = latest.state !== 'ready_for_code' && latest.state !== 'waiting_code'
+      $('schoolSendCode').disabled = actionPending || !codeReady || latest.resend_seconds > 0
+      $('schoolSendCode').textContent = latest.resend_seconds > 0 ? latest.resend_seconds + ' 秒后可重发' : '获取验证码'
       if (Date.now() - mailCheckedAt > 15000) {
         mailCheckedAt = Date.now()
         const mailStatus = await api('/academic/mail')
         if (state.page === 'academic') renderMailStatus(mailStatus)
       }
-    } catch (e) { if ($('schoolLoginError')) $('schoolLoginError').textContent = e.message }
-    if (state.page === 'academic') academicLoginTimer = setTimeout(refreshLogin, 2000)
+    } catch (e) { if (viewAlive() && $('schoolLoginError')) $('schoolLoginError').textContent = e.message }
+    finally { refreshing = false }
+    if (viewAlive()) academicLoginTimer = setTimeout(refreshLogin, gesture ? 150 : latest.state === 'security_verification' ? 500 : 2000)
   }
   async function loginAction(path, options) {
     $('schoolLoginError').textContent = ''
     if (actionPending) return
     actionPending = true
     $('schoolLoginStart').disabled = true
+    $('schoolSendCode').disabled = true
+    $('schoolCodeForm').querySelector('button').disabled = true
+    $('schoolRefreshQr').disabled = true
+    $('schoolLoginMethod').disabled = true
     try {
-      latest = await api('/academic/login/' + path, options)
+      latest = await schoolApi('/academic/login/' + path, options)
       actionPending = false
       await refreshLogin()
       return true
@@ -919,7 +1018,13 @@ async function loadAcademicConnection() {
       return false
     } finally {
       actionPending = false
-      $('schoolLoginStart').disabled = !latest.saved || latest.running
+      if (viewAlive()) {
+        $('schoolLoginStart').disabled = !latest.saved || latest.running
+        $('schoolCodeForm').querySelector('button').disabled = !['waiting_code', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
+        $('schoolLoginMethod').disabled = latest.running && !['ready_for_code', 'waiting_code', 'waiting_qr', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
+        $('schoolRefreshQr').disabled = latest.state !== 'waiting_qr'
+        $('schoolSendCode').disabled = !['ready_for_code', 'waiting_code', 'sms_unconfirmed'].includes(latest.state) || latest.resend_seconds > 0
+      }
     }
   }
   $('schoolCredentialsForm').onsubmit = async event => {
@@ -929,12 +1034,12 @@ async function loadAcademicConnection() {
   }
   $('schoolLoginStart').onclick = async () => {
     revealCodePanel = true
-    $('schoolCodePanel').hidden = false
+    $('schoolCodePanel').hidden = $('schoolLoginMethod').value !== 'sms'
     $('schoolCodeForm').hidden = true
     $('schoolSendCode').disabled = true
     $('schoolCodeTip').textContent = '正在启动学校登录，请稍候…'
     $('schoolCodePanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
-    if (!await loginAction('start', { method: 'POST' })) {
+    if (!await loginAction('start', { method: 'POST', body: JSON.stringify({ method: $('schoolLoginMethod').value }) })) {
       revealCodePanel = false
       $('schoolCodePanel').hidden = true
     }
@@ -943,12 +1048,74 @@ async function loadAcademicConnection() {
     if (await loginAction('stop', { method: 'POST' })) toast('已停止自动维护，现有查询会话仍保留，失效后需重新登录')
   }
   $('schoolDeleteCredentials').onclick = () => loginAction('credentials', { method: 'DELETE' })
+  $('schoolLoginMethod').onchange = async () => {
+    if (!latest.running) return
+    const method = $('schoolLoginMethod').value
+    await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'switch_' + method }) })
+  }
+  $('schoolRefreshQr').onclick = () => loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'refresh_qr' }) })
+  const verificationImage = $('schoolInteractionImage')
+  const imagePoint = event => {
+    const rect = verificationImage.getBoundingClientRect()
+    return [Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))]
+  }
+  async function drainPointerQueue() {
+    if (sendingPointer) return
+    sendingPointer = true
+    try {
+      while (pointerQueue.length) {
+        const entry = pointerQueue.shift()
+        if (disposed && !['cancel', 'up'].includes(entry.event.type)) continue
+        await schoolApi('/academic/login/command', { method: 'POST', body: JSON.stringify({ job_id: entry.job, action: 'pointer', code: JSON.stringify(entry.event) }) })
+      }
+    } catch (error) {
+      pointerQueue = []
+      gesture = null
+      if (viewAlive() && $('schoolGestureStatus')) $('schoolGestureStatus').textContent = '操作中断：' + error.message + '。请松开后重试。'
+    } finally { sendingPointer = false }
+  }
+  function sendPointer(type, point, job) {
+    const entry = { job, event: { type, x: point[0], y: point[1] } }
+    // Keep the latest unsent move; down/up always retain their order.
+    if (type === 'move' && pointerQueue.at(-1)?.event.type === 'move') pointerQueue[pointerQueue.length - 1] = entry
+    else pointerQueue.push(entry)
+    drainPointerQueue()
+  }
+  verificationImage.onpointerdown = event => {
+    if (latest.state !== 'security_verification' || actionPending || !verificationImage.src || event.button !== 0) return
+    event.preventDefault()
+    verificationImage.setPointerCapture(event.pointerId)
+    const point = imagePoint(event)
+    gesture = { id: event.pointerId, job: latest.job_id, point }
+    sendPointer('down', point, gesture.job)
+    $('schoolGestureStatus').textContent = '正在实时操作，请观察拼图位置并调整，松开提交。'
+    clearTimeout(academicLoginTimer)
+    academicLoginTimer = setTimeout(refreshLogin, 150)
+  }
+  verificationImage.onpointermove = event => {
+    if (!gesture || gesture.id !== event.pointerId) return
+    gesture.point = imagePoint(event)
+    if (Date.now() - lastPointerSent < 70) return
+    lastPointerSent = Date.now()
+    sendPointer('move', gesture.point, gesture.job)
+  }
+  function releasePointer(event, cancel = false) {
+    if (!gesture || gesture.id !== event.pointerId) return
+    const recorded = gesture
+    gesture = null
+    sendPointer(cancel ? 'cancel' : 'up', imagePoint(event), recorded.job)
+    $('schoolGestureStatus').textContent = cancel ? '已松开，请重新拖动。' : '已松开，正在等待学校验证结果。'
+  }
+  verificationImage.onpointerup = event => releasePointer(event)
+  verificationImage.onpointercancel = event => releasePointer(event, true)
   $('schoolSendCode').onclick = () => loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'send_code' }) })
   $('schoolCodeForm').onsubmit = async event => {
     event.preventDefault()
-    const code = $('schoolCode').value
-    $('schoolCode').value = ''
-    await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'submit_code', code }) })
+    const code = $('schoolCode').value.trim()
+    if (!code) { $('schoolLoginError').textContent = '请输入收到的短信验证码'; return }
+    const accepted = await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'submit_code', code }) })
+    if (accepted && viewAlive() && $('schoolCode').value.trim() === code) $('schoolCode').value = ''
+
   }
   await refreshLogin()
   $('academicConnectionForm').onsubmit = async event => {
