@@ -23,6 +23,8 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(login, "_thread", None)
     monkeypatch.setattr(login, "_commands", queue.Queue(maxsize=8))
     monkeypatch.setattr(login, "_state", {"state": "not_started", "message": "test"})
+    monkeypatch.setattr(login, "_frame_bytes", b"")
+    monkeypatch.setattr(login, "_frame_media_type", "image/png")
     monkeypatch.setattr(login.academic_mail, "connection_event", lambda state: None)
 
 
@@ -1119,3 +1121,25 @@ def test_qr_capture_prefers_two_code_panel_including_status_prompts(school_page)
     school_page.locator('img[alt="打开微信，扫码登录"]').evaluate("(e) => { e.style.display = 'none'; }")
     assert login.capture_interaction(school_page, qr=True)
     assert shot.is_file()
+
+
+def test_slider_capture_clips_tianai_captcha_as_jpeg_and_maps_pointer_coords(school_page):
+    from io import BytesIO
+
+    from PIL import Image
+
+    school_page.route("https://auth.ccsut.cn/**", lambda route: route.fulfill(
+        body='<meta charset="utf-8"><div id="tianai-captcha" style="position:fixed;left:400px;top:200px;width:320px;height:260px;background:#fff"><span>拖动滑块完成拼图</span></div>',
+        content_type="text/html; charset=utf-8"))
+    school_page.goto("https://auth.ccsut.cn/backstage/cas/login")
+    login._state.update(job_id="slider-job", state="security_verification")
+    assert login.capture_interaction(school_page, qr=False)
+    data, media_type, version = login.current_frame()
+    assert media_type == "image/jpeg"
+    assert version
+    with Image.open(BytesIO(data)) as captured:
+        assert captured.format == "JPEG"
+        assert captured.size == (352, 292)
+    assert login._pointer_coords(school_page, 0.5, 0.5) == (560.0, 330.0)
+    assert login.current_frame(after=version) == (None, "", version)
+    assert "frame_box" not in login.status()

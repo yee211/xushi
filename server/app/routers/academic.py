@@ -185,21 +185,20 @@ def stop_school_login(admin=Depends(require_superadmin)):
 
 
 @router.get("/api/admin/academic/login/frame")
-def school_login_frame(job_id: str = Query(max_length=80), admin=Depends(require_superadmin)):
+def school_login_frame(job_id: str = Query(max_length=80), after: str = "", admin=Depends(require_superadmin)):
     from fastapi import Response
     current = academic_login.status()
     if (not current["running"] or job_id != current.get("job_id")
             or current.get("frame_job") != job_id
             or current["state"] not in {"waiting_qr", "security_verification"}):
         raise HTTPException(409, "当前没有可显示的验证画面")
-    path = academic_login.DIRECTORY / "login-interaction.png"
-    if not path.exists():
+    content, media_type, version = academic_login.current_frame(after=after if isinstance(after, str) else "")
+    headers = {"Cache-Control": "no-store", "X-Frame-Version": version}
+    if content is None:
+        return Response(status_code=204, headers=headers)
+    if not content:
         raise HTTPException(404, "验证画面正在准备")
-    try:
-        content = path.read_bytes()
-    except FileNotFoundError:
-        raise HTTPException(404, "验证画面正在准备")
-    return Response(content, media_type="image/png", headers={"Cache-Control": "no-store"})
+    return Response(content, media_type=media_type, headers=headers)
 
 
 @router.get("/api/admin/academic/login/diagnostic")

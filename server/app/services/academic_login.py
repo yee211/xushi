@@ -35,6 +35,8 @@ _commands = queue.Queue(maxsize=8)
 _thread = None
 _stop_event = threading.Event()
 _state = {"state": "not_started", "message": "尚未启动学校登录"}
+_frame_bytes = b""
+_frame_media_type = "image/png"
 
 
 def maintenance_settings():
@@ -195,7 +197,7 @@ def update(state, message, **details):
 def status():
     with _lock:
         result = dict(_state)
-        for private in ("last_activity", "login_deadline"):
+        for private in ("last_activity", "login_deadline", "frame_box"):
             result.pop(private, None)
         result["login_remaining_seconds"] = max(0, int(_state.get("login_deadline", 0) - time.monotonic()))
         result["saved"] = CREDENTIALS.exists()
@@ -216,7 +218,7 @@ def status():
 def start(visible: bool = False, automatic: bool = False, method: str = "sms"):
     if method not in {"sms", "wechat"}:
         raise AcademicError("login_method_invalid", "请选择短信或微信扫码登录", 422)
-    global _thread, _commands, _stop_event
+    global _thread, _commands, _stop_event, _frame_bytes, _frame_media_type
     if not visible:
         credentials()
     with _lock:
@@ -229,6 +231,8 @@ def start(visible: bool = False, automatic: bool = False, method: str = "sms"):
         save_maintenance(enabled=True, login_method=method)
         job = secrets.token_urlsafe(18)
         _state.clear()
+        _frame_bytes = b""
+        _frame_media_type = "image/png"
         msg = "已打开可视浏览器，请在弹出的窗口中登录…" if visible else "正在打开学校登录页面"
         _state.update(state="starting", message=msg, job_id=job, visible=visible, automatic=automatic, login_method=method)
         _thread = threading.Thread(target=supervise, args=(job, visible), daemon=True, name="academic-login")
@@ -362,12 +366,60 @@ def sms_sent(page):
     return button.filter(visible=True).count() > 0
 
 
+def _captcha_clip(page):
+    size = page.viewport_size or {"width": 1280, "height": 800}
+    for selector in ("#tianai-captcha-box", "#tianai-captcha"):
+        candidate = page.locator(selector).filter(visible=True)
+        if not candidate.count():
+            continue
+        box = candidate.first.bounding_box()
+        if box and 120 <= box["width"] <= size["width"] * 0.85 and 120 <= box["height"] <= size["height"] * 0.9:
+            x = max(0, box["x"] - 16)
+            y = max(0, box["y"] - 16)
+            right = min(size["width"], box["x"] + box["width"] + 16)
+            bottom = min(size["height"], box["y"] + box["height"] + 16)
+            return {"x": x, "y": y, "width": right - x, "height": bottom - y}
+    return None
+
+
+def current_frame(after=""):
+    with _lock:
+        version = _state.get("frame_version", "")
+        if after and version == after:
+            return None, "", version
+        if _frame_bytes:
+            return _frame_bytes, _frame_media_type, version
+    path = DIRECTORY / "login-interaction.png"
+    try:
+        return path.read_bytes(), "image/png", version
+    except FileNotFoundError:
+        return b"", "", version
+
+
+def _pointer_coords(page, x_norm, y_norm):
+    with _lock:
+        box = _state.get("frame_box")
+    if not box:
+        size = page.viewport_size
+        box = {"x": 0, "y": 0, "width": size["width"], "height": size["height"]}
+    return box["x"] + x_norm * box["width"], box["y"] + y_norm * box["height"]
+
+
+def _next_pointer_command():
+    with _commands.mutex:
+        if _commands.queue and _commands.queue[0][0] == "pointer":
+            return _commands.queue.popleft()
+    return None
+
+
 def capture_interaction(page, qr=False):
+    global _frame_bytes, _frame_media_type
     if urlsplit(page.url).hostname != "auth.ccsut.cn":
         return False
-    target = DIRECTORY / "login-interaction.png"
-    temporary = DIRECTORY / "login-interaction.tmp.png"
+    box = None
     if qr:
+        target = DIRECTORY / "login-interaction.png"
+        temporary = DIRECTORY / "login-interaction.tmp.png"
         image = page.locator('img[alt="打开微信，扫码登录"]').filter(visible=True)
         ready_image = image.count() > 0 and image.first.evaluate("(e) => e.complete && e.naturalWidth > 0")
         panel = page.locator(".two-code").filter(visible=True)
@@ -377,17 +429,26 @@ def capture_interaction(page, qr=False):
             image.first.screenshot(path=str(temporary), timeout=3000)
         else:
             return False
+        if os.name != "nt":
+            temporary.chmod(0o600)
+        temporary.replace(target)
+        data = target.read_bytes()
+        media_type = "image/png"
     else:
-        style = page.add_style_tag(content="input,textarea { visibility: hidden !important; }")
-        try:
-            page.screenshot(path=str(temporary), full_page=False)
-        finally:
-            style.evaluate("el => el.remove()")
-    if os.name != "nt":
-        temporary.chmod(0o600)
-    temporary.replace(target)
+        box = _captcha_clip(page)
+        if box is not None:
+            data = page.screenshot(clip=box, type="jpeg", quality=68)
+        else:
+            style = page.add_style_tag(content="input,textarea { visibility: hidden !important; }")
+            try:
+                data = page.screenshot(full_page=False, type="jpeg", quality=62)
+            finally:
+                style.evaluate("el => el.remove()")
+        media_type = "image/jpeg"
     with _lock:
-        _state.update(frame_version=secrets.token_hex(8), frame_job=_state.get("job_id"))
+        _frame_bytes = data or b""
+        _frame_media_type = media_type
+        _state.update(frame_version=secrets.token_hex(8), frame_job=_state.get("job_id"), frame_box=box)
     return True
 
 
@@ -612,7 +673,7 @@ def run(job, visible=False):
                         update("needs_login" if visible else "error",
                                "登录窗口已关闭，请重新登录" if visible else "维护浏览器已关闭，等待自动恢复", visible=False)
                         break
-                    page.wait_for_timeout(20 if pointer_down else (200 if visible else 100))
+                    page.wait_for_timeout(10 if pointer_down else (200 if visible else 100))
                     if ready and time.monotonic() >= next_check:
                         update("checking", "正在检查学校会话")
                         ready = False
@@ -758,7 +819,7 @@ def run(job, visible=False):
                             if current_state == "security_verification" and not challenge_visible:
                                 sms_deadline = now + 30
                                 update("sending_code", "安全验证已结束，正在确认短信发送；收到短信后可输入验证码", diagnostic=False)
-                            if sms_sent(page) and not challenge_visible:
+                            if not pointer_down and sms_sent(page) and not challenge_visible:
                                 update("waiting_code", "学校已开始短信倒计时，请输入收到的验证码", diagnostic=False)
                             elif challenge_visible:
                                 if current_state != "security_verification":
@@ -776,7 +837,7 @@ def run(job, visible=False):
                                     with _lock:
                                         _state["frame_error"] = "验证画面暂未更新，正在重试"
                                     logging.getLogger(__name__).warning("School frame refresh failed: %s", type(error).__name__)
-                            next_frame = now + (0.15 if pointer_down else 1)
+                            next_frame = now + (0.08 if pointer_down else 1)
                     if (not ready and status()["state"] not in ("submitting", "continuing")
                             and time.monotonic() > deadline):
                         update("needs_login", "长时间未操作，登录已结束，请重新启动登录", visible=False, diagnostic=False)
@@ -801,8 +862,10 @@ def run(job, visible=False):
                             page.mouse.up()
                             pointer_down, pointer_origin = False, None
                         with _lock:
+                            _frame_bytes = b""
                             _state.pop("frame_version", None)
                             _state.pop("frame_job", None)
+                            _state.pop("frame_box", None)
                             _state.pop("frame_error", None)
                         # Reload the same SSO URL to dismiss any pending challenge.
                         if action == "switch_sms":
@@ -822,47 +885,50 @@ def run(job, visible=False):
                         save_maintenance(login_method=status().get("login_method", "sms"))
                         deadline = time.monotonic() + LOGIN_IDLE_SECONDS
                     elif action == "pointer":
-                        event = validate_pointer(code)
-                        if not security_visible(page):
-                            if pointer_down:
-                                page.mouse.up()
-                                pointer_down, pointer_origin = False, None
-                            continue
-                        size = page.viewport_size
-                        if event["type"] == "down":
-                            if pointer_down:
-                                if pointer_origin:
-                                    page.mouse.move(*pointer_origin)
-                                page.mouse.up()
-                            pointer_origin = (event["x"] * size["width"], event["y"] * size["height"])
-                            page.mouse.move(*pointer_origin)
-                            page.mouse.down()
-                            pointer_down = True
-                        elif pointer_down:
-                            if event["type"] == "cancel":
-                                if pointer_origin:
-                                    page.mouse.move(*pointer_origin)
-                                page.mouse.up()
-                                pointer_down, pointer_origin = False, None
-                            else:
-                                page.mouse.move(event["x"] * size["width"], event["y"] * size["height"])
-                                if event["type"] == "up":
+                        while True:
+                            event = validate_pointer(code)
+                            if not security_visible(page):
+                                if pointer_down:
                                     page.mouse.up()
                                     pointer_down, pointer_origin = False, None
-                        pointer_at = time.monotonic()
-                        if event["type"] != "move":
-                            next_frame = 0
+                                break
+                            if event["type"] == "down":
+                                if pointer_down:
+                                    if pointer_origin:
+                                        page.mouse.move(*pointer_origin)
+                                    page.mouse.up()
+                                pointer_origin = _pointer_coords(page, event["x"], event["y"])
+                                page.mouse.move(*pointer_origin)
+                                page.mouse.down()
+                                pointer_down = True
+                            elif pointer_down:
+                                if event["type"] == "cancel":
+                                    if pointer_origin:
+                                        page.mouse.move(*pointer_origin)
+                                    page.mouse.up()
+                                    pointer_down, pointer_origin = False, None
+                                else:
+                                    page.mouse.move(*_pointer_coords(page, event["x"], event["y"]))
+                                    if event["type"] == "up":
+                                        page.mouse.up()
+                                        pointer_down, pointer_origin = False, None
+                            pointer_at = time.monotonic()
+                            if event["type"] != "move":
+                                next_frame = 0
+                            nxt = _next_pointer_command()
+                            if not nxt:
+                                break
+                            _, code = nxt
                     elif action == "interact":
                         if urlsplit(page.url).hostname != "auth.ccsut.cn" or not security_visible(page):
                             update("sending_code", "安全验证页面已变化，正在确认短信发送结果", diagnostic=False)
                             continue
                         points = validate_gesture(code)
-                        size = page.viewport_size
-                        page.mouse.move(points[0][0] * size["width"], points[0][1] * size["height"])
+                        page.mouse.move(*_pointer_coords(page, points[0][0], points[0][1]))
                         page.mouse.down()
                         try:
                             for x, y in points[1:]:
-                                page.mouse.move(x * size["width"], y * size["height"])
+                                page.mouse.move(*_pointer_coords(page, x, y))
                                 page.wait_for_timeout(16)
                         finally:
                             page.mouse.up()

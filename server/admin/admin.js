@@ -844,8 +844,12 @@ async function loadAcademicConnection() {
   let lastPointerSent = 0
   let disposed = false
   let refreshing = false
+  let frameFetching = false
+  let dragFrameTimer = null
   const viewAlive = () => !disposed && state.page === 'academic' && $('academicPage') === target
   function cancelGesture() {
+    clearTimeout(dragFrameTimer)
+    dragFrameTimer = null
     if (!gesture) return
     sendPointer('cancel', gesture.point, gesture.job)
     gesture = null
@@ -856,6 +860,7 @@ async function loadAcademicConnection() {
     cancelGesture()
     disposed = true
     clearTimeout(academicLoginTimer)
+    clearTimeout(dragFrameTimer)
     window.removeEventListener('blur', cancelGesture)
     if (interactionUrl) URL.revokeObjectURL(interactionUrl)
     if (diagnosticUrl) URL.revokeObjectURL(diagnosticUrl)
@@ -893,6 +898,44 @@ async function loadAcademicConnection() {
       toast('邮件通知设置已保存')
     } catch (e) { if ($('schoolMailError')) $('schoolMailError').textContent = e.message }
     finally { button.disabled = false }
+  }
+  async function fetchInteractionFrame(job, expectedVersion = null) {
+    if (!viewAlive() || frameFetching) return
+    frameFetching = true
+    try {
+      const after = interactionVersion ? '&after=' + encodeURIComponent(interactionVersion) : ''
+      const response = await fetch('/api/admin/academic/login/frame?job_id=' + encodeURIComponent(job) + after, {
+        headers: { Authorization: 'Bearer ' + state.token }, cache: 'no-store', signal: AbortSignal.timeout(8000)
+      })
+      if (response.status === 204) return
+      if (response.ok) {
+        const blob = await response.blob()
+        if (viewAlive() && $('schoolInteractionImage') && latest.job_id === job) {
+          if (interactionUrl) URL.revokeObjectURL(interactionUrl)
+          interactionUrl = URL.createObjectURL(blob)
+          interactionVersion = response.headers.get('X-Frame-Version') || expectedVersion || interactionVersion
+          $('schoolInteractionImage').src = interactionUrl
+          if (!latest.frame_error && !gesture && $('schoolGestureStatus') && $('schoolGestureStatus').textContent === '验证画面加载失败，正在重试') {
+            $('schoolGestureStatus').textContent = ''
+          }
+        }
+      } else if (viewAlive() && $('schoolGestureStatus') && !gesture) {
+        $('schoolGestureStatus').textContent = '验证画面暂未更新，正在重试'
+      }
+    } catch {
+      if (viewAlive() && $('schoolGestureStatus') && !gesture) {
+        $('schoolGestureStatus').textContent = '验证画面加载失败，正在重试'
+      }
+    } finally {
+      frameFetching = false
+    }
+  }
+  function scheduleDragFrame() {
+    clearTimeout(dragFrameTimer)
+    if (!viewAlive() || !gesture) return
+    fetchInteractionFrame(gesture.job).finally(() => {
+      if (viewAlive() && gesture) dragFrameTimer = setTimeout(scheduleDragFrame, 80)
+    })
   }
   async function refreshLogin() {
     clearTimeout(academicLoginTimer)
@@ -943,29 +986,7 @@ async function loadAcademicConnection() {
         interactionUrl = null
         interactionVersion = null
       } else if (latest.frame_version && latest.frame_version !== interactionVersion) {
-        const job = latest.job_id
-        const version = latest.frame_version
-        try {
-          const response = await fetch('/api/admin/academic/login/frame?job_id=' + encodeURIComponent(job), { headers: { Authorization: 'Bearer ' + state.token }, cache: 'no-store', signal: AbortSignal.timeout(8000) })
-          if (response.ok) {
-            const blob = await response.blob()
-            if (viewAlive() && $('schoolInteractionImage') && latest.job_id === job) {
-              if (interactionUrl) URL.revokeObjectURL(interactionUrl)
-              interactionUrl = URL.createObjectURL(blob)
-              interactionVersion = version
-              $('schoolInteractionImage').src = interactionUrl
-              if (!latest.frame_error && !gesture && $('schoolGestureStatus') && $('schoolGestureStatus').textContent === '验证画面加载失败，正在重试') {
-                $('schoolGestureStatus').textContent = ''
-              }
-            }
-          } else if (viewAlive() && $('schoolGestureStatus') && !gesture) {
-            $('schoolGestureStatus').textContent = '验证画面暂未更新，正在重试'
-          }
-        } catch {
-          if (viewAlive() && $('schoolGestureStatus') && !gesture) {
-            $('schoolGestureStatus').textContent = '验证画面加载失败，正在重试'
-          }
-        }
+        await fetchInteractionFrame(latest.job_id, latest.frame_version)
       }
       const canSwitch = ['ready_for_code', 'waiting_code', 'waiting_qr', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
       $('schoolLoginMethod').disabled = actionPending || (latest.running && !canSwitch)
@@ -997,7 +1018,7 @@ async function loadAcademicConnection() {
       }
     } catch (e) { if (viewAlive() && $('schoolLoginError')) $('schoolLoginError').textContent = e.message }
     finally { refreshing = false }
-    if (viewAlive()) academicLoginTimer = setTimeout(refreshLogin, gesture ? 150 : latest.state === 'security_verification' ? 500 : 2000)
+    if (viewAlive()) academicLoginTimer = setTimeout(refreshLogin, latest.state === 'security_verification' ? 500 : 2000)
   }
   async function loginAction(path, options) {
     $('schoolLoginError').textContent = ''
@@ -1089,22 +1110,25 @@ async function loadAcademicConnection() {
     gesture = { id: event.pointerId, job: latest.job_id, point }
     sendPointer('down', point, gesture.job)
     $('schoolGestureStatus').textContent = '正在实时操作，请观察拼图位置并调整，松开提交。'
-    clearTimeout(academicLoginTimer)
-    academicLoginTimer = setTimeout(refreshLogin, 150)
+    scheduleDragFrame()
   }
   verificationImage.onpointermove = event => {
     if (!gesture || gesture.id !== event.pointerId) return
     gesture.point = imagePoint(event)
-    if (Date.now() - lastPointerSent < 70) return
+    if (Date.now() - lastPointerSent < 45) return
     lastPointerSent = Date.now()
     sendPointer('move', gesture.point, gesture.job)
   }
   function releasePointer(event, cancel = false) {
     if (!gesture || gesture.id !== event.pointerId) return
+    clearTimeout(dragFrameTimer)
+    dragFrameTimer = null
     const recorded = gesture
     gesture = null
     sendPointer(cancel ? 'cancel' : 'up', imagePoint(event), recorded.job)
     $('schoolGestureStatus').textContent = cancel ? '已松开，请重新拖动。' : '已松开，正在等待学校验证结果。'
+    clearTimeout(academicLoginTimer)
+    academicLoginTimer = setTimeout(refreshLogin, 120)
   }
   verificationImage.onpointerup = event => releasePointer(event)
   verificationImage.onpointercancel = event => releasePointer(event, true)
