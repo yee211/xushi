@@ -60,7 +60,7 @@ openclaw plugins enable schedule-tools
       "schedule-tools": {
         enabled: true,
         config: {
-          baseUrl: "https://wx-api.tanzeng.xyz",
+          baseUrl: "https://xushi.tanzeng.xyz",
           apiSecret: "与服务端 OPENCLAW_TOOL_SECRET 完全相同"
         }
       }

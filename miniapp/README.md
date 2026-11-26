@@ -26,7 +26,7 @@ uvicorn app.main:app --reload --port 8010
 
 1. `config.js` 按 `envVersion` 自动切换环境：开发者工具（develop）连接 `DEV_API_BASE_URL`（默认 `http://127.0.0.1:8010`）联调真实解析接口；体验版/正式版连接 `PROD_API_BASE_URL`。
 2. 仅当运行环境是开发者工具且 API 为本机回环地址时，才会使用 `.env` 中的 `WECHAT_DEV_OPENID`；真机不会启用开发登录。
-3. 生产 API 域名已设为 `https://wx-api.tanzeng.xyz`（主域名备案的子域名，无需单独备案）。微信公众平台需把该域名加入 request 与 uploadFile 合法域名（HTTPS、443、精确匹配、不带路径）。
+3. 生产 API 域名已设为 `https://xushi.tanzeng.xyz`（主域名备案的子域名，无需单独备案）。微信公众平台需把该域名加入 request 与 uploadFile 合法域名（HTTPS、443、精确匹配、不带路径）。
 4. `WECHAT_APP_SECRET` 只能放在服务端 `.env`，绝不能写入小程序。
 5. 小程序使用相册/摄像头与微信文件选择，需在微信公众平台《用户隐私保护指引》中声明对应收集行为后，相关接口才可用；`app.json` 已开启 `__usePrivacyCheck__`，便于在开发者工具中验证隐私弹窗。
 6. 课表导入仅接受 Excel（xlsx/xlsm/xls）：教务系统导出的学期课表数据最完整，可避免 PDF 分页/周视图导出导致的课程缺失。调课通知图片识别不受影响（走视觉模型 API）。
@@ -88,7 +88,7 @@ APP_ENV=production venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --po
 ```
 
 使用 Nginx 将 HTTPS 域名反向代理到 `127.0.0.1:8010`。数据库建议使用独立的 `wx_class_schedule` 库和非超级用户账号。
-启动后必须先确认 `curl https://wx-api.tanzeng.xyz/api/live` 返回 `{"ok":true}`；Nginx 的 HTML 404 表示站点配置尚未命中，不能上传体验版或正式版。
+启动后必须先确认 `curl https://xushi.tanzeng.xyz/api/live` 返回 `{"ok":true}`；Nginx 的 HTML 404 表示站点配置尚未命中，不能上传体验版或正式版。
 
 ## 生产运维
 
@@ -98,8 +98,8 @@ APP_ENV=production venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --po
 - 恢复：`cd server && python scripts/backup_database.py restore ../deploy/backups/wx_2026-09-12.dump`（依赖 `.env` 的 `DATABASE_URL` 与宿主机 5432 端口）。
 - 备份目录已在 `.gitignore` 中排除，建议另行将 `server/deploy/backups/` 同步到异地存储。
 
-### 域名与 HTTPS（wx-api.tanzeng.xyz）
+### 域名与 HTTPS（xushi.tanzeng.xyz）
 
-1. DNS：在域名服务商为 `wx-api.tanzeng.xyz` 添加 A 记录指向云服务器公网 IP（子域名复用主域名 `tanzeng.xyz` 的备案）。
-2. 证书与反代：按 `server/deploy/nginx-api.conf.example` 头部注释操作——certbot 签发证书后拷贝为 `/etc/nginx/conf.d/wx-api.tanzeng.xyz.conf`，`nginx -t && nginx -s reload`。反代到 `127.0.0.1:8010`，`client_max_body_size 12m`（大于服务端 10MB 上传上限），超时 180s（大于小程序 uploadFile 的 120s）。
-3. 验证：`curl https://wx-api.tanzeng.xyz/api/live` 返回 `{"ok":true}` 即通。
+1. DNS：在域名服务商为 `xushi.tanzeng.xyz` 添加 A 记录指向云服务器公网 IP（子域名复用主域名 `tanzeng.xyz` 的备案）。
+2. 证书与反代：按 `server/deploy/nginx-api.conf.example` 头部注释操作——certbot 签发证书后拷贝为 `/etc/nginx/conf.d/xushi.tanzeng.xyz.conf`，`nginx -t && nginx -s reload`。反代到 `127.0.0.1:8010`，`client_max_body_size 12m`（大于服务端 10MB 上传上限），超时 180s（大于小程序 uploadFile 的 120s）。
+3. 验证：`curl https://xushi.tanzeng.xyz/api/live` 返回 `{"ok":true}` 即通。

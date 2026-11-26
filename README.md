@@ -84,8 +84,7 @@ docker compose build && docker compose up -d
 - `weixin-worker` 独立进程运行微信 ClawBot 长轮询；
 - `db-backup` 每日全量备份并清理 14 天前的旧文件；
 - Nginx 反代示例见 `server/deploy/nginx-api.conf.example`：
-  `api.tanzeng.xyz` 与 `wx-api.tanzeng.xyz` 可同时反代到同一服务，
-  两个前端的线上配置无需改动。
+  `xushi.tanzeng.xyz` 单一域名反代到 `127.0.0.1:8010`，同时承接网页端、Android 与小程序。
 
 ## 🗄️ 数据库合并策略
 

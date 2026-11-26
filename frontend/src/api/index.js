@@ -4,7 +4,24 @@
 
 const TOKEN_KEY = 'token';
 const ACTIVE_SCHEDULE_KEY = 'active_schedule_id';
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const CONFIGURED_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+export function resolveApiBaseUrl(configured = CONFIGURED_API_BASE_URL, win = typeof window !== 'undefined' ? window : undefined) {
+  const base = (configured || '').replace(/\/$/, '');
+  if (!base) return '';
+  if (!win) return base;
+  const isCapacitorNative = Boolean(win.Capacitor?.isNativePlatform?.());
+  const protocol = win.location?.protocol || '';
+  const hostname = win.location?.hostname || '';
+  const isEmbeddedOrigin = isCapacitorNative
+    || protocol === 'capacitor:'
+    || protocol === 'file:'
+    || hostname === 'localhost'
+    || hostname === '127.0.0.1';
+  return isEmbeddedOrigin ? base : '';
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
 
 function apiUrl(path) {
   return `${API_BASE_URL}${path}`;

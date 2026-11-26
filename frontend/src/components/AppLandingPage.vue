@@ -13,8 +13,8 @@ const defaultVersion = {
     '优化单课表下拉交互与周次浏览状态保持',
     '提升课表助手连接稳定性'
   ],
-  downloadUrl: `https://api.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6_v${CURRENT_VERSION_NAME}.apk`,
-  backupDownloadUrl: `https://api.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6_v${CURRENT_VERSION_NAME}.apk`,
+  downloadUrl: `https://xushi.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6_v${CURRENT_VERSION_NAME}.apk`,
+  backupDownloadUrl: `https://xushi.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6_v${CURRENT_VERSION_NAME}.apk`,
 };
 
 const versionData = ref({ ...defaultVersion });

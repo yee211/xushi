@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jianke-cache-v4';
+const CACHE_NAME = 'jianke-cache-v5';
 
 const STATIC_PRECACHE = [
   '/',

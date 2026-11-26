@@ -8,7 +8,7 @@
     "学校身份绑定与课表同步，自动读取学校校历",
     "修复覆盖导入后的课表选择及账号关联缓存问题"
   ],
-  "downloadUrl": "https://api.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6_v2.4.8.apk",
-  "backupDownloadUrl": "https://api.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6.apk",
+  "downloadUrl": "https://xushi.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6_v2.4.8.apk",
+  "backupDownloadUrl": "https://xushi.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6.apk",
   "forceUpdate": false
 }

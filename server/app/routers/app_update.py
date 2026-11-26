@@ -19,7 +19,7 @@ DEFAULT_VERSION_INFO = {
     "changelog": [
         "性能与稳定性优化"
     ],
-    "downloadUrl": "https://api.tanzeng.xyz/downloads/ClassSchedule.apk",
+    "downloadUrl": "https://xushi.tanzeng.xyz/downloads/ClassSchedule.apk",
     "forceUpdate": False
 }
 

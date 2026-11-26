@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const source = (await readFile(new URL('../src/api/index.js', import.meta.url), 'utf8'))
   .replace('import.meta.env.VITE_API_BASE_URL', "''");
-const { api } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const { api, resolveApiBaseUrl } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 const storage = new Map();
 globalThis.localStorage = {
   getItem: key => storage.get(key) ?? null,
@@ -69,4 +69,13 @@ test('validation arrays expose actionable field errors', async () => {
     detail: [{ loc: ['body', 'name'], msg: '课程名不能为空' }],
   }) });
   await assert.rejects(api('/test'), /课程名不能为空/);
+});
+
+test('resolveApiBaseUrl uses same-origin on web and configured origin in Capacitor', () => {
+  const configured = 'https://xushi.tanzeng.xyz/';
+  assert.equal(resolveApiBaseUrl(configured, { location: { protocol: 'https:', hostname: 'xushi.tanzeng.xyz' } }), '');
+  assert.equal(resolveApiBaseUrl(configured, { location: { protocol: 'https:', hostname: 'localhost' } }), 'https://xushi.tanzeng.xyz');
+  assert.equal(resolveApiBaseUrl(configured, { location: { protocol: 'capacitor:', hostname: 'localhost' } }), 'https://xushi.tanzeng.xyz');
+  assert.equal(resolveApiBaseUrl(configured, { Capacitor: { isNativePlatform: () => true }, location: { protocol: 'https:', hostname: 'example.com' } }), 'https://xushi.tanzeng.xyz');
+  assert.equal(resolveApiBaseUrl('', { location: { protocol: 'https:', hostname: 'localhost' } }), '');
 });

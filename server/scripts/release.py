@@ -93,7 +93,7 @@ def update_version_files(version_name: str, version_code: int, changelog: list):
     quoted_apk = urllib.parse.quote(apk_filename)
     repo_owner, repo_name = get_github_repo()
     ver_info["downloadUrl"] = f"https://gh-proxy.com/https://raw.githubusercontent.com/{repo_owner}/{repo_name}/main/static/downloads/{quoted_apk}"
-    ver_info["backupDownloadUrl"] = f"https://api.tanzeng.xyz/downloads/{quoted_apk}"
+    ver_info["backupDownloadUrl"] = f"https://xushi.tanzeng.xyz/downloads/{quoted_apk}"
 
     if changelog:
         ver_info["changelog"] = changelog
@@ -337,11 +337,11 @@ def generate_release_notes(version_name: str, version_code: int, changelog: list
 
 | 平台 | 访问 / 下载通道 | 说明 |
 | :--- | :--- | :--- |
-| 🌐 **Web 网页版** | [https://api.tanzeng.xyz](https://api.tanzeng.xyz) | 浏览器免安装秒开，全端自适应，实时热更 |
+| 🌐 **Web 网页版** | [https://xushi.tanzeng.xyz](https://xushi.tanzeng.xyz) | 浏览器免安装秒开，全端自适应，实时热更 |
 | 📱 **Android 客户端 (v{version_name})** | 点击下方 Releases 附件下载 `序时_v{version_name}.apk` | 极速安装，独享开屏与桌面星轨时钟图标 |
 | 🚀 **全球 CDN 直链** | [Cloudflare CDN 极速下载](https://gh-proxy.com/https://raw.githubusercontent.com/{repo_owner}/{repo_name}/main/static/downloads/{quoted_apk}) | 国内外极速分发通道 |
-| 🔗 **官方服务器直链** | [官方源站直链下载](https://api.tanzeng.xyz/downloads/{quoted_apk}) | 官方源站下载通道 |
-| ⚡ **永久最新直链** | [序时.apk 永久最新版](https://api.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6.apk) | 始终指向最新稳定构建版 |
+| 🔗 **官方服务器直链** | [官方源站直链下载](https://xushi.tanzeng.xyz/downloads/{quoted_apk}) | 官方源站下载通道 |
+| ⚡ **永久最新直链** | [序时.apk 永久最新版](https://xushi.tanzeng.xyz/downloads/%E5%BA%8F%E6%97%B6.apk) | 始终指向最新稳定构建版 |
 
 ---
 
