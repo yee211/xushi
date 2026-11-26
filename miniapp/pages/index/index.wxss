@@ -1,4 +1,4 @@
-page { background-color:#cde4fa; height:100%; overflow:hidden; }
+page { background-color:#f3f6fb; height:100%; overflow:hidden; }
 .page-root {
   position:fixed;
   top:0;
@@ -9,21 +9,13 @@ page { background-color:#cde4fa; height:100%; overflow:hidden; }
   height:100%;
   min-height:100%;
   overflow:hidden;
-  /* 苹果液态极光背景：提供丰富的折射色彩与透光对比，杜绝死白一片 */
-  background:
-    radial-gradient(circle at 14% 14%, rgba(99, 102, 241, 0.45) 0%, transparent 46%),
-    radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.50) 0%, transparent 45%),
-    radial-gradient(circle at 45% 60%, rgba(244, 114, 182, 0.30) 0%, transparent 52%),
-    radial-gradient(circle at 82% 82%, rgba(14, 165, 233, 0.42) 0%, transparent 48%),
-    linear-gradient(155deg, #d2e7fa 0%, #dce8f8 50%, #eaf2fd 100%);
+  /* 低对比雾白背景，让课程颜色和主要操作成为视觉重点。 */
+  background:linear-gradient(160deg, #fafbfd 0%, #f3f6fb 55%, #edf2f8 100%);
   color:#172033;
 }
 .page-root.has-wallpaper { background:transparent; }
 .page-root.night {
-  background:
-    radial-gradient(circle at 18% 14%, rgba(30, 58, 138, 0.35) 0%, transparent 46%),
-    radial-gradient(circle at 82% 20%, rgba(14, 165, 233, 0.28) 0%, transparent 42%),
-    linear-gradient(160deg, #070d19 0%, #0d1527 50%, #131d31 100%);
+  background:linear-gradient(160deg, #101722 0%, #141d2b 100%);
   color:#cbd5e1;
 }
 .page-root.night.has-wallpaper { background:#070d19; }
@@ -44,19 +36,6 @@ page { background-color:#cde4fa; height:100%; overflow:hidden; }
   padding:20rpx 16rpx calc(200rpx + env(safe-area-inset-bottom));
   background:transparent;
 }
-
-/* ===== 氛围光斑层：提供折射光源，产生生动的微光流动与毛玻璃晶莹质感 ===== */
-.ambient { position:absolute; top:0; right:0; bottom:0; left:0; z-index:0; overflow:hidden; pointer-events:none; }
-.orb { position:absolute; border-radius:50%; filter:blur(52rpx); opacity:.85; }
-.orb-a { top:-100rpx; left:-80rpx; width:560rpx; height:560rpx; background:radial-gradient(circle at 35% 35%,rgba(99,102,241,.55),transparent 70%); animation:orbFloatA 18s ease-in-out infinite alternate; }
-.orb-b { top:100rpx; right:-100rpx; width:580rpx; height:580rpx; background:radial-gradient(circle at 40% 40%,rgba(56,189,248,.58),transparent 68%); animation:orbFloatB 22s ease-in-out infinite alternate; }
-.orb-c { top:600rpx; left:-120rpx; width:640rpx; height:640rpx; background:radial-gradient(circle at 45% 40%,rgba(45,212,191,.42),transparent 70%); animation:orbFloatC 20s ease-in-out infinite alternate; }
-.orb-d { top:1000rpx; right:-100rpx; width:600rpx; height:600rpx; background:radial-gradient(circle at 40% 40%,rgba(244,114,182,.38),transparent 68%); animation:orbFloatD 24s ease-in-out infinite alternate; }
-
-@keyframes orbFloatA { 0% { transform:translate(0, 0); } 50% { transform:translate(36rpx, 30rpx); } 100% { transform:translate(-24rpx, 46rpx); } }
-@keyframes orbFloatB { 0% { transform:translate(0, 0); } 50% { transform:translate(-40rpx, 30rpx); } 100% { transform:translate(30rpx, 58rpx); } }
-@keyframes orbFloatC { 0% { transform:translate(0, 0); } 50% { transform:translate(46rpx, -30rpx); } 100% { transform:translate(-30rpx, 36rpx); } }
-@keyframes orbFloatD { 0% { transform:translate(0, 0); } 50% { transform:translate(-36rpx, -40rpx); } 100% { transform:translate(24rpx, 24rpx); } }
 
 .control-wrap,.timetable,.loading-card,.empty { position:relative; z-index:1; }
 
@@ -397,6 +376,10 @@ button.empty-button,
 button.empty-button::after { display:none !important; }
 .empty-button-icon { margin-right:6rpx; font-size:30rpx; font-weight:800; line-height:1; }
 .empty-button-hover { opacity:.82; }
+.empty-import-link { margin:18rpx auto 0; padding:8rpx 12rpx; background:transparent; color:#0369a1; font-size:23rpx; line-height:1.5; font-weight:500; }
+.empty-import-link::after { border:0; }
+.night .empty-import-link { color:#7dd3fc; }
+
 
 /* 导入使用说明卡片（Subtle 玻璃层级） */
 .empty-guide {
@@ -2119,3 +2102,15 @@ button.empty-button::after { display:none !important; }
   color: #f1f5f9;
 }
 .opt-others .opt-title { color: #7356bd; }
+
+/* 默认青岚湖雾壁纸保持通透，浅色微光衬托玻璃卡片，夜间压暗兼顾阅读。 */
+.page-root.default-wallpaper .empty {
+  background:rgba(255,255,255,.82) !important;
+  border-color:rgba(255,255,255,.70);
+  box-shadow:0 12rpx 36rpx rgba(15,45,56,.10);
+}
+.page-root.default-wallpaper .empty-guide { background:rgba(255,255,255,.54); }
+.page-root.default-wallpaper .page-wallpaper-tint { background:rgba(255,255,255,.04); }
+.page-root.default-wallpaper.night .empty { background:rgba(15,23,32,.84) !important; border-color:rgba(255,255,255,.16); }
+.page-root.default-wallpaper.night .empty-guide { background:rgba(15,23,32,.48); }
+.page-root.default-wallpaper.night .page-wallpaper-tint { background:rgba(7,13,25,.44); }

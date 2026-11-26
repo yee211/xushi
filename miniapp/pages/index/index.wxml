@@ -1,10 +1,7 @@
-<view class="page-root {{nightMode ? 'night' : ''}} {{backgroundPath ? 'has-wallpaper' : ''}}">
-  <block wx:if="{{backgroundPath}}">
-    <image class="page-wallpaper" src="{{backgroundPath}}" mode="aspectFill"></image>
-    <view class="page-wallpaper-tint"></view>
-    <view class="page-wallpaper-bottom-fade" aria-hidden="true"></view>
-  </block>
-  <view class="ambient" wx:else aria-hidden="true"><view class="orb orb-a"></view><view class="orb orb-b"></view><view class="orb orb-c"></view><view class="orb orb-d"></view></view>
+<view class="page-root has-wallpaper {{nightMode ? 'night' : ''}} {{backgroundPath ? '' : 'default-wallpaper'}}">
+  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/misty-lake.jpg'}}" mode="aspectFill"></image>
+  <view class="page-wallpaper-tint"></view>
+  <view class="page-wallpaper-bottom-fade" aria-hidden="true"></view>
   <scroll-view class="page-scroll {{currentTab === 'home' ? '' : 'page-scroll-hidden'}}" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-default-style="{{nightMode ? 'white' : 'black'}}" refresher-background="transparent" refresher-triggered="{{refreshing}}" bindrefresherrefresh="onRefresh">
     <view class="page-content">
     <view class="control-wrap" wx:if="{{schedule}}">
@@ -88,47 +85,46 @@
         <view class="empty-icon-box">
           <text class="empty-icon-glyph">📅</text>
         </view>
-        <text class="empty-title">还没有课表</text>
-        <text class="empty-desc">绑定学校身份同步课表，Excel 文件可作备用导入</text>
+        <text class="empty-title">从这里开启你的课表</text>
+        <text class="empty-desc">找到自己的学校身份，同步学期课表，就能查看每天的课程安排。</text>
         <view class="empty-buttons-row">
-          <button class="empty-button" hover-class="empty-button-hover" bindtap="openImportModal">
-            <text class="empty-button-icon">＋</text>
-            <text>课表中心</text>
+          <button class="empty-button" hover-class="empty-button-hover" bindtap="openAcademicQuery">
+            <text>{{boundStudent ? '同步学校课表' : '绑定并同步课表'}}</text>
           </button>
-
         </view>
+        <button class="empty-import-link" hover-class="empty-button-hover" bindtap="chooseCenterImport">已有 Excel 文件？备用导入 ›</button>
       </view>
 
       <view class="empty-guide">
         <view class="guide-head">
           <text class="guide-badge">💡</text>
-          <text class="guide-title">使用说明 · 3 步快速导入</text>
+          <text class="guide-title">第一次使用 · 这样开始</text>
         </view>
         <view class="guide-steps">
           <view class="guide-step">
             <view class="step-badge">1</view>
             <view class="step-main">
-              <text class="step-title">导出教务课表</text>
-              <text class="step-desc">使用电脑或手机浏览器登录学校教务系统，在「我的课表」页面导出为 Excel 文件（.xlsx / .xls）。</text>
+              <text class="step-title">查找自己的身份</text>
+              <text class="step-desc">输入姓名、班级或专业，找到对应的学生档案。</text>
             </view>
           </view>
           <view class="guide-step">
             <view class="step-badge">2</view>
             <view class="step-main">
-              <text class="step-title">发送至微信</text>
-              <text class="step-desc">将导出的 Excel 文件发送给微信中的「文件传输助手」或任意聊天窗口。</text>
+              <text class="step-title">确认姓名与班级</text>
+              <text class="step-desc">核对学生信息后确认绑定，系统会开始同步默认学期。</text>
             </view>
           </view>
           <view class="guide-step">
             <view class="step-badge">3</view>
             <view class="step-main">
-              <text class="step-title">一键解析排课</text>
-              <text class="step-desc">点击「课表中心 → 导入课表」，从微信聊天记录中选择该文件，系统即可智能识别并排好完整课表。</text>
+              <text class="step-title">同步完成，查看课程</text>
+              <text class="step-desc">同步完成后返回课表页，按周查看课程；需要其他学期时，可在学校身份页切换并同步。</text>
             </view>
           </view>
         </view>
         <view class="guide-footer">
-          <text class="guide-footer-tip">✨ 提示：日常使用学校身份同步；学校连接暂不可用时，可使用 Excel 备用导入。</text>
+          <text class="guide-footer-tip">学校连接暂不可用？将教务导出的 Excel 发到微信聊天，再从备用入口选择文件导入。</text>
         </view>
       </view>
     </view>
@@ -450,7 +446,7 @@
       </view>
       <button class="sheet-close-btn" bindtap="closeScheduleCenter">✕</button>
     </view>
-    <text class="center-description">选择学校身份快速更新，Excel 文件作为备用导入</text>
+    <text class="center-description">同步自己的学校课表，也可以备用导入或收藏同学课表</text>
 
     <view class="center-options-list">
       <!-- 选项 1：绑定学校身份 -->
@@ -463,7 +459,7 @@
             <text class="opt-title">绑定学校身份</text>
             <text class="opt-tag tag-blue">教务同步</text>
           </view>
-          <text class="opt-desc">关联学生身份信息，自动拉取并同步学校全学期课表</text>
+          <text class="opt-desc">查找自己的学生档案，确认绑定后同步默认学期课表</text>
         </view>
         <text class="opt-arrow">›</text>
       </view>
@@ -478,7 +474,7 @@
             <text class="opt-title">备用：Excel 导入</text>
             <text class="opt-tag tag-green">智能解析</text>
           </view>
-          <text class="opt-desc">从微信聊天记录选择教务导出的 .xlsx / .xls，秒级智能排课</text>
+          <text class="opt-desc">选择微信聊天中的教务 Excel 文件，解析后确认导入</text>
         </view>
         <text class="opt-arrow">›</text>
       </view>
