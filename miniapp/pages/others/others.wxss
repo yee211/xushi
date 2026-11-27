@@ -73,42 +73,6 @@ page {
   color: #cbd5e1;
 }
 
-.ambient {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
-}
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(50px);
-  opacity: 0.6;
-}
-.orb-a {
-  width: 320rpx;
-  height: 320rpx;
-  top: -60rpx;
-  left: -40rpx;
-  background: rgba(56, 189, 248, 0.35);
-}
-.orb-b {
-  width: 380rpx;
-  height: 380rpx;
-  top: 300rpx;
-  right: -80rpx;
-  background: rgba(99, 102, 241, 0.28);
-}
-.orb-c {
-  width: 280rpx;
-  height: 280rpx;
-  bottom: 120rpx;
-  left: 20rpx;
-  background: rgba(14, 165, 233, 0.22);
-}
-.night .orb { opacity: 0.35; filter: blur(65px); }
-
 .others-scroll {
   position: relative;
   z-index: 1;
@@ -120,45 +84,6 @@ page {
   flex-direction: column;
   gap: 24rpx;
 }
-
-/* 顶部 Hero */
-.others-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 20rpx 12rpx 8rpx;
-}
-.hero-badge-box {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 28rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #0ea5e9, #2563eb);
-  border: 2rpx solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 12rpx 28rpx rgba(14, 165, 233, 0.35), inset 0 2rpx 1rpx rgba(255, 255, 255, 0.95);
-}
-.hero-badge-icon {
-  font-size: 46rpx;
-  line-height: 1;
-}
-.hero-title {
-  margin-top: 18rpx;
-  font-size: 38rpx;
-  font-weight: 750;
-  color: #0f172a;
-}
-.night .hero-title { color: #f8fafc; }
-.hero-desc {
-  margin-top: 10rpx;
-  font-size: 25rpx;
-  color: #64748b;
-  line-height: 1.55;
-  max-width: 600rpx;
-}
-.night .hero-desc { color: #94a3b8; }
 
 .others-card {
   padding: 32rpx;
@@ -257,7 +182,7 @@ page {
 }
 .student-item-hover {
   background: rgba(255, 255, 255, 0.28);
-  transform: translateY(-1rpx);
+  opacity: .88;
 }
 .student-item-card.selected {
   background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(37, 99, 235, 0.12));
@@ -330,9 +255,10 @@ page {
   text-align: center;
   padding: 40rpx 30rpx;
 }
-.empty-icon {
-  font-size: 56rpx;
+.empty-search-icon {
+  color: #0284c7;
 }
+.night .empty-search-icon { color: #7dd3fc; }
 .empty-title {
   margin-top: 14rpx;
   font-size: 30rpx;

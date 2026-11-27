@@ -93,25 +93,6 @@ page, view, scroll-view, input, button, picker { box-sizing: border-box; }
 button { margin: 0; padding: 0; width: auto; border-radius: 0; background: transparent; color: inherit; font-size: inherit; line-height: normal; }
 button::after { border: 0; }
 
-/* 苹果晶体胶囊标准类（纯胶囊形态 + 微棱切面高光） */
-.glass-capsule, .glass-bubble {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-pill);
-  border: 1.5rpx solid var(--capsule-border);
-  background: var(--capsule-bg);
-  box-shadow: var(--capsule-shadow), var(--capsule-highlight), var(--capsule-refraction);
-  backdrop-filter: var(--glass-liquid-blur);
-  -webkit-backdrop-filter: var(--glass-liquid-blur);
-  transition: opacity .15s ease, background .15s ease;
-}
-.glass-capsule-active, .glass-bubble-active {
-  opacity: .82;
-  background: var(--capsule-active-bg);
-}
-
 /* 统一按钮类：纯净、微透、克制、无大幅缩放反馈 */
 .btn {
   display: flex;
@@ -154,6 +135,63 @@ button::after { border: 0; }
 /* 按钮与交互反馈：克制轻柔的透明度微调，去除大幅弹跳与震动 */
 .button-hover, .btn:active { opacity: .82; }
 
+/* ===== 统一线性图标（CSS Mask + SVG，自适应日/夜间 currentColor） ===== */
+.ui-icon {
+  display: inline-block;
+  width: 36rpx;
+  height: 36rpx;
+  flex: none;
+  background-color: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+.ui-icon-sm { width: 26rpx; height: 26rpx; }
+.ui-icon-lg { width: 48rpx; height: 48rpx; }
+.ui-icon-calendar {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='4'/%3E%3Cline x1='16' y1='2' x2='16' y2='6'/%3E%3Cline x1='8' y1='2' x2='8' y2='6'/%3E%3Cline x1='3' y1='10' x2='21' y2='10'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='4'/%3E%3Cline x1='16' y1='2' x2='16' y2='6'/%3E%3Cline x1='8' y1='2' x2='8' y2='6'/%3E%3Cline x1='3' y1='10' x2='21' y2='10'/%3E%3C/svg%3E");
+}
+.ui-icon-user {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21a8 8 0 0 0-16 0'/%3E%3Ccircle cx='12' cy='8' r='4.5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 21a8 8 0 0 0-16 0'/%3E%3Ccircle cx='12' cy='8' r='4.5'/%3E%3C/svg%3E");
+}
+.ui-icon-users {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='3.5'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87'/%3E%3Cpath d='M16 3.13a3.5 3.5 0 0 1 0 6.74'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='3.5'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87'/%3E%3Cpath d='M16 3.13a3.5 3.5 0 0 1 0 6.74'/%3E%3C/svg%3E");
+}
+.ui-icon-sparkle {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.1 5.6L19.5 10.5l-5.4 2.1L12 18l-2.1-5.4L4.5 10.5l5.4-1.9L12 3z'/%3E%3Cpath d='M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.1 5.6L19.5 10.5l-5.4 2.1L12 18l-2.1-5.4L4.5 10.5l5.4-1.9L12 3z'/%3E%3Cpath d='M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z'/%3E%3C/svg%3E");
+}
+.ui-icon-palette {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 3a9 9 0 0 0 0 18z' fill='%23000' stroke='none'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 3a9 9 0 0 0 0 18z' fill='%23000' stroke='none'/%3E%3C/svg%3E");
+}
+.ui-icon-file {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z'/%3E%3Cpolyline points='14 2 14 7 19 7'/%3E%3Cline x1='9' y1='13' x2='15' y2='13'/%3E%3Cline x1='9' y1='17' x2='13' y2='17'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z'/%3E%3Cpolyline points='14 2 14 7 19 7'/%3E%3Cline x1='9' y1='13' x2='15' y2='13'/%3E%3Cline x1='9' y1='17' x2='13' y2='17'/%3E%3C/svg%3E");
+}
+.ui-icon-sliders {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='4' y1='7' x2='20' y2='7'/%3E%3Ccircle cx='9' cy='7' r='2' fill='%23000'/%3E%3Cline x1='4' y1='17' x2='20' y2='17'/%3E%3Ccircle cx='15' cy='17' r='2' fill='%23000'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='4' y1='7' x2='20' y2='7'/%3E%3Ccircle cx='9' cy='7' r='2' fill='%23000'/%3E%3Cline x1='4' y1='17' x2='20' y2='17'/%3E%3Ccircle cx='15' cy='17' r='2' fill='%23000'/%3E%3C/svg%3E");
+}
+.ui-icon-search {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='20' y1='20' x2='16.2' y2='16.2'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='20' y1='20' x2='16.2' y2='16.2'/%3E%3C/svg%3E");
+}
+.ui-icon-chevron-left {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='15 18 9 12 15 6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='15 18 9 12 15 6'/%3E%3C/svg%3E");
+}
+.ui-icon-chevron-right {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='9 18 15 12 9 6'/%3E%3C/svg%3E");
+}
+
 /* ===== 全局壁纸穿透与流体氛围光斑体系 ===== */
 .page-wallpaper {
   position: fixed;
@@ -176,111 +214,51 @@ button::after { border: 0; }
   height: 100vh;
   z-index: 0;
   pointer-events: none;
-  background: rgba(0, 0, 0, 0.04);
+  background: rgba(15, 23, 42, 0.14);
 }
 .night .page-wallpaper-tint {
-  background: rgba(7, 13, 25, 0.45);
+  background: rgba(7, 13, 25, 0.48);
 }
-
-.ambient {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(52rpx);
-  opacity: .85;
-}
-.orb-a {
-  top: -100rpx;
-  left: -80rpx;
-  width: 560rpx;
-  height: 560rpx;
-  background: radial-gradient(circle at 35% 35%, rgba(99, 102, 241, .55), transparent 70%);
-  animation: orbFloatA 18s ease-in-out infinite alternate;
-}
-.orb-b {
-  top: 100rpx;
-  right: -100rpx;
-  width: 580rpx;
-  height: 580rpx;
-  background: radial-gradient(circle at 40% 40%, rgba(56, 189, 248, .58), transparent 68%);
-  animation: orbFloatB 22s ease-in-out infinite alternate;
-}
-.orb-c {
-  top: 600rpx;
-  left: -120rpx;
-  width: 640rpx;
-  height: 640rpx;
-  background: radial-gradient(circle at 45% 40%, rgba(45, 212, 191, .42), transparent 70%);
-  animation: orbFloatC 20s ease-in-out infinite alternate;
-}
-.orb-d {
-  top: 1000rpx;
-  right: -100rpx;
-  width: 600rpx;
-  height: 600rpx;
-  background: radial-gradient(circle at 40% 40%, rgba(244, 114, 182, .38), transparent 68%);
-  animation: orbFloatD 24s ease-in-out infinite alternate;
-}
-
-@keyframes orbFloatA { 0% { transform: translate(0, 0); } 50% { transform: translate(36rpx, 30rpx); } 100% { transform: translate(-24rpx, 46rpx); } }
-@keyframes orbFloatB { 0% { transform: translate(0, 0); } 50% { transform: translate(-40rpx, 30rpx); } 100% { transform: translate(30rpx, 58rpx); } }
-@keyframes orbFloatC { 0% { transform: translate(0, 0); } 50% { transform: translate(46rpx, -30rpx); } 100% { transform: translate(-30rpx, 36rpx); } }
-@keyframes orbFloatD { 0% { transform: translate(0, 0); } 50% { transform: translate(-36rpx, -40rpx); } 100% { transform: translate(24rpx, 24rpx); } }
 
 /* 全局壁纸穿透状态：页面背景全透，内容卡片高透 */
 .has-wallpaper,
 .page.has-wallpaper,
 .page-root.has-wallpaper,
 .academic-page.has-wallpaper,
-.others-page.has-wallpaper,
-.feedback-page.has-wallpaper,
-.editor-page.has-wallpaper {
+.others-page.has-wallpaper {
   background: transparent !important;
 }
 .night.has-wallpaper,
 .page.night.has-wallpaper,
 .page-root.night.has-wallpaper,
 .academic-page.night.has-wallpaper,
-.others-page.night.has-wallpaper,
-.feedback-page.night.has-wallpaper,
-.editor-page.night.has-wallpaper {
+.others-page.night.has-wallpaper {
   background: #070d19 !important;
 }
 .has-wallpaper .card,
-.has-wallpaper .form-card,
 .has-wallpaper .notice,
 .has-wallpaper .academic-status-card,
 .has-wallpaper .academic-form-card,
 .has-wallpaper .others-card,
 .has-wallpaper .students-card,
 .has-wallpaper .manage-card,
-.has-wallpaper .empty-card,
-.has-wallpaper .success-card {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.035) 50%, rgba(255, 255, 255, 0.07) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.45) !important;
-  box-shadow: inset 0 1.5rpx 0.5rpx rgba(255, 255, 255, 0.85), inset 0 -1rpx 1rpx rgba(0, 0, 0, 0.10), 0 12rpx 32rpx rgba(0, 0, 0, 0.08) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+.has-wallpaper .empty-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.36) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.62) !important;
+  box-shadow: inset 0 1.5rpx 0.5rpx rgba(255, 255, 255, 0.88), inset 0 -1rpx 1rpx rgba(0, 0, 0, 0.08), 0 12rpx 32rpx rgba(0, 0, 0, 0.08) !important;
+  backdrop-filter: blur(14px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
 }
 .has-wallpaper.night .card,
-.has-wallpaper.night .form-card,
 .has-wallpaper.night .notice,
 .has-wallpaper.night .academic-status-card,
 .has-wallpaper.night .academic-form-card,
 .has-wallpaper.night .others-card,
 .has-wallpaper.night .students-card,
 .has-wallpaper.night .manage-card,
-.has-wallpaper.night .empty-card,
-.has-wallpaper.night .success-card {
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.35) 0%, rgba(2, 6, 23, 0.16) 100%) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+.has-wallpaper.night .empty-card {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.58) 0%, rgba(2, 6, 23, 0.42) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(14px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(130%) !important;
 }

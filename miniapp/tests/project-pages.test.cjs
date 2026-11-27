@@ -8,6 +8,7 @@ const root = path.resolve(__dirname, '..')
 test('registered pages have complete source files', () => {
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'))
   assert.equal(app.pages.includes('pages/editor/editor'), false)
+  assert.equal(app.pages.includes('pages/feedback/feedback'), false)
   for (const page of app.pages) {
     for (const ext of ['js', 'json', 'wxml', 'wxss']) {
       assert.ok(fs.existsSync(path.join(root, `${page}.${ext}`)), `${page}.${ext}`)

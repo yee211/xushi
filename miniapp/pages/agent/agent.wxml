@@ -1,50 +1,23 @@
-<view class="page {{nightMode ? 'night' : ''}} {{backgroundPath ? 'has-wallpaper' : ''}}">
-  <block wx:if="{{backgroundPath}}">
-    <image class="page-wallpaper" src="{{backgroundPath}}" mode="aspectFill"></image>
-    <view class="page-wallpaper-tint"></view>
-  </block>
-  <view class="ambient" wx:else aria-hidden="true">
-    <view class="orb orb-a"></view>
-    <view class="orb orb-b"></view>
-    <view class="orb orb-c"></view>
-    <view class="orb orb-d"></view>
-  </view>
+<view class="page has-wallpaper {{nightMode ? 'night' : ''}}">
+  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
+  <view class="page-wallpaper-tint"></view>
 
   <view class="agent-content">
   <view class="hero">
-    <text class="spark">✦</text>
+    <view class="spark"><view class="ui-icon ui-icon-lg ui-icon-sparkle"></view></view>
     <text class="title">课表助手</text>
-    <text class="subtitle">连接微信 ClawBot 后，就可以在微信里自然地询问每天的课程。</text>
+    <text class="subtitle">连接微信 ClawBot，在聊天中随时查询课程</text>
   </view>
 
   <view class="card" wx:if="{{loading}}"><text>正在读取绑定状态…</text></view>
   <block wx:else>
-    <!-- 账号互通：把本微信与 App 账号合并为同一份课表 -->
-    <view class="card">
-      <view class="status-row">
-        <text class="status-dot {{account.linked ? '' : 'off'}}"></text>
-        <text class="status-title">{{account.linked ? '已绑定 App 账号' : '绑定 App 账号（同步课表）'}}</text>
-      </view>
-      <block wx:if="{{account.linked}}">
-        <text class="description">当前微信已与 App 账号{{account.email ? '（' + account.email + '）' : ''}}共用同一份课表，在 App 里导入教务系统课表或调课，这里都会同步。</text>
-        <button class="button danger" loading="{{linking}}" disabled="{{linking}}" bindtap="unlinkAccount">解除绑定</button>
-      </block>
-      <block wx:else>
-        <text class="description">在序时 App「个人中心 → 账号互通 → 微信小程序」生成六位绑定码，输入后本微信将与 App 账号合并，课表立即同步。</text>
-        <view class="verify-row">
-          <input class="verify-input" type="text" maxlength="6" value="{{linkCode}}" bindinput="onLinkCodeInput" placeholder="输入六位绑定码"></input>
-          <button class="verify-button" loading="{{linking}}" disabled="{{linking}}" bindtap="submitLinkCode">绑定</button>
-        </view>
-      </block>
-    </view>
-
     <view class="card">
       <view class="status-row">
         <text class="status-dot {{claw.bound ? '' : 'off'}}"></text>
-        <text class="status-title">{{claw.bound ? '微信 ClawBot 已连接' : '连接微信 ClawBot（推荐）'}}</text>
+        <text class="status-title">{{claw.bound ? '微信 ClawBot 已连接' : '连接微信 ClawBot'}}</text>
       </view>
       <block wx:if="{{claw.bound}}">
-        <text class="description">微信 ClawBot 已经可以读取你的课表。你可以试着问：</text>
+        <text class="description">微信 ClawBot 已可读取你的课表，试试问它：</text>
         <view class="examples">
           <text>“今天下午有什么课？”</text>
           <text>“明天要带伞吗？”</text>
@@ -53,12 +26,12 @@
         <button class="button danger" bindtap="unbind" data-provider="weixin_ilink">解除绑定</button>
       </block>
       <block wx:else>
-        <text class="description">点击生成二维码，长按二维码选择「识别图中二维码」即可连接；识别不成功时点按放大，或保存到相册后用微信扫一扫。</text>
+        <text class="description">生成二维码后长按识别即可连接，或点击放大 / 保存到相册扫码。</text>
         <button class="button primary" wx:if="{{!qrDataUrl}}" loading="{{connecting}}" disabled="{{connecting}}" bindtap="connectClawBot">生成连接二维码</button>
         <view class="qr-box" wx:if="{{qrDataUrl}}">
           <image class="qr-image" src="{{qrDataUrl}}" mode="aspectFit" show-menu-by-longpress bindtap="previewQrcode"></image>
           <text class="qr-tip">{{loginStatus}}</text>
-          <text class="qr-hint">长按二维码识别 · 点按可全屏放大</text>
+          <text class="qr-hint">长按识别二维码 · 点击可放大</text>
           <button class="button secondary qr-save" bindtap="saveQrcode">保存到相册</button>
           <view class="verify-row" wx:if="{{needVerifyCode}}">
             <input class="verify-input" type="number" maxlength="20" value="{{verifyCode}}" bindinput="onVerifyInput" placeholder="输入数字验证码"></input>
@@ -68,40 +41,27 @@
       </block>
     </view>
 
-    <!-- 企业微信机器人入口暂时隐藏，后端能力保留。 -->
-    <view class="card" wx:if="{{false}}">
+    <!-- 账号互通：把本微信与 App 账号合并为同一份课表 -->
+    <view class="card">
       <view class="status-row">
-        <text class="status-dot {{wecom.bound ? '' : 'off'}}"></text>
-        <text class="status-title">{{wecom.bound ? '企业微信机器人已连接' : '连接企业微信机器人'}}</text>
+        <text class="status-dot {{account.linked ? '' : 'off'}}"></text>
+        <text class="status-title">{{account.linked ? '已绑定 App 账号' : '绑定 App 账号'}}</text>
       </view>
-      <block wx:if="{{wecom.bound}}">
-        <text class="description">企业微信机器人已绑定，可直接在企微对话里查询课表。</text>
-        <button class="button danger" bindtap="unbind" data-provider="wecom">解除绑定</button>
+      <block wx:if="{{account.linked}}">
+        <text class="description">当前微信已与 App 账号{{account.email ? '（' + account.email + '）' : ''}}共用同一份课表。</text>
+        <button class="button danger" loading="{{linking}}" disabled="{{linking}}" bindtap="unlinkAccount">解除绑定</button>
       </block>
       <block wx:else>
-        <text class="description">生成六位绑定码，复制后在企业微信机器人对话中发送「绑定 XXXXXX」。</text>
-        <button class="button secondary" loading="{{generating}}" disabled="{{generating}}" bindtap="generateCode" data-provider="wecom">生成六位绑定码</button>
-        <view class="code-box" wx:if="{{code && codeProvider === 'wecom'}}" bindtap="copyCommand" bindlongpress="copyCommand">
-          <text class="code">{{code}}</text>
-          <text class="expiry">请在 {{expiresAt}} 前发送“绑定 {{code}}”</text>
-          <text class="copy">点击或长按复制完整命令</text>
+        <text class="description">输入序时 App 个人中心生成的六位绑定码，即可与当前微信合并课表。</text>
+        <view class="verify-row">
+          <input class="verify-input" type="text" maxlength="6" value="{{linkCode}}" bindinput="onLinkCodeInput" placeholder="输入六位绑定码"></input>
+          <button class="verify-button" loading="{{linking}}" disabled="{{linking}}" bindtap="submitLinkCode">绑定</button>
         </view>
       </block>
     </view>
   </block>
 
-  <view class="notice">
-    <text class="notice-title">隐私与安全</text>
-    <text>助手仅用于为你查询当前绑定的个人课表与提醒，数据严格隔离且仅限本人访问，不会修改你的课表内容。</text>
-  </view>
-
-  <view class="feedback-entry" bindtap="openFeedback" hover-class="feedback-entry-hover">
-    <view class="feedback-entry-copy">
-      <text class="feedback-entry-title">遇到问题？</text>
-      <text class="feedback-entry-desc">提交问题反馈，帮助我们继续改进序时</text>
-    </view>
-    <text class="feedback-entry-arrow">›</text>
-  </view>
+  <text class="agent-footnote">助手仅读取本人课表用于问答与提醒，不会修改课表内容。</text>
   </view>
 
   <!-- 自定义高透毛玻璃确认弹窗（替代原生 wx.showModal） -->

@@ -3,6 +3,25 @@ const { apiBaseUrl, devLogin } = require('./config')
 const logger = wx.getRealtimeLogManager ? wx.getRealtimeLogManager() : null
 
 App({
+  onLaunch() {
+    this.checkAppUpdate()
+  },
+  checkAppUpdate() {
+    if (typeof wx === 'undefined' || !wx.getUpdateManager) return
+    const manager = wx.getUpdateManager()
+    manager.onUpdateReady(() => {
+      wx.showModal({
+        title: '发现新版本',
+        content: '新版本已准备好，是否立即重启更新？',
+        confirmText: '立即更新',
+        cancelText: '稍后',
+        success: ({ confirm }) => {
+          if (confirm) manager.applyUpdate()
+        },
+      })
+    })
+    manager.onUpdateFailed(() => {})
+  },
   onError(message) { if (logger) logger.error(String(message)) },
   onUnhandledRejection({ reason }) {
     if (logger) logger.error('unhandledrejection: ' + ((reason && (reason.stack || reason.message)) || String(reason)))

@@ -1,4 +1,4 @@
 # Default background
 
-misty-lake.jpg: Current default background (768x1376, 9:16 vertical morning-mist lake).
-Generated for the miniapp package and saved as an optimized progressive JPEG. No blur applied.
+canopy-sky.jpg: Current default background (720x1280, 9:16 vertical sunlit green canopy with blue sky).
+Cropped to portrait and saved as an optimized progressive JPEG. No blur applied.

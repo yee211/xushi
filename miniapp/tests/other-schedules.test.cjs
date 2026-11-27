@@ -393,3 +393,20 @@ test('automatic session renewal always releases saved-list loading state', async
   await harness.page.loadSavedPeople()
   assert.equal(harness.page.data.savedPeople.length, 1)
 })
+
+test('term picker in mine scope exposes saved classmates for 1-tap switching', async () => {
+  const { page } = harness(async () => ({ people: [person] }))
+  const mine = { id: 101, term: '2026-2027-1', courses: [] }
+  page.setData({ scheduleScope: 'mine', schedules: [mine], schedule: mine, otherPeople: [person] })
+
+  let actionItems = []
+  page.actionSheet = async items => {
+    actionItems = items
+    return { tapIndex: 0 }
+  }
+  await page.onTermPickerTap()
+  assert.equal(actionItems.length, 1)
+  assert.match(actionItems[0].text, /同学/)
+  assert.equal(page.data.scheduleScope, 'others')
+  assert.equal(page.data.otherPerson.student_id, person.student_id)
+})

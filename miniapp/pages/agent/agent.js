@@ -2,9 +2,8 @@ const app = getApp()
 const config = require('../../config')
 
 Page({
-  data: { loading: true, code: '', codeProvider: '', expiresAt: '', generating: false,
-    connecting: false, qrDataUrl: '', loginStatus: '', needVerifyCode: false,
-    verifyCode: '', claw: { bound: false }, wecom: { bound: false },
+  data: { loading: true, connecting: false, qrDataUrl: '', loginStatus: '',
+    needVerifyCode: false, verifyCode: '', claw: { bound: false },
     account: { linked: false, email: '' }, linkCode: '', linking: false,
     nightMode: false, backgroundPath: '',
     confirmModal: { visible: false, title: '', content: '', confirmText: '确定', cancelText: '取消', danger: false } },
@@ -18,9 +17,10 @@ Page({
     this.setData({ nightMode, backgroundPath })
     if (wx.setNavigationBarColor) {
       wx.setNavigationBarColor({
-        frontColor: (nightMode || backgroundPath) ? '#ffffff' : '#000000',
-        backgroundColor: nightMode ? '#070d19' : (backgroundPath ? '#000000' : '#cde4fa')
-      }).catch(() => {})
+        frontColor: nightMode ? '#ffffff' : '#000000',
+        backgroundColor: nightMode ? '#0b1220' : '#f3f6fb',
+        fail: () => {},
+      })
     }
     this.pollCancelled = false
     this.loadStatus()
@@ -29,9 +29,6 @@ Page({
   },
   onHide() { this.pollCancelled = true },
   onUnload() { this.pollCancelled = true },
-  openFeedback() {
-    wx.navigateTo({ url: `/pages/feedback/feedback${this.scheduleId ? `?scheduleId=${this.scheduleId}` : ''}` })
-  },
   async loadStatus() {
     this.setData({ loading: true })
     try {
@@ -44,7 +41,6 @@ Page({
       for (const item of result.channels || []) byProvider[item.provider] = item
       this.setData({ loading: false,
         claw: byProvider.weixin_ilink || { bound: false },
-        wecom: byProvider.wecom || { bound: false },
         account: { linked: !!(link && link.email), email: (link && link.email) || '' } })
     } catch (error) { this.setData({ loading: false }); this.toast(error.message) }
   },
@@ -111,17 +107,6 @@ Page({
       this.loadStatus()
     } catch (error) { this.toast(error.message) }
     finally { this.setData({ linking: false }) }
-  },
-  async generateCode(event) {
-    const provider = event.currentTarget.dataset.provider || 'wecom'
-    this.setData({ generating: true, code: '', codeProvider: '', expiresAt: '' })
-    try {
-      const result = await app.request('/api/agent-bindings/code',
-        { method: 'POST', data: { provider } })
-      this.setData({ code: result.code, codeProvider: result.provider || provider,
-        expiresAt: this.formatTime(result.expires_at) })
-    } catch (error) { this.toast(error.message) }
-    finally { this.setData({ generating: false }) }
   },
   async connectClawBot() {
     this.pollCancelled = false
@@ -198,11 +183,6 @@ Page({
     this.setData({ needVerifyCode: false, loginStatus: '正在验证…' })
     this.pollLogin(code)
   },
-  copyCommand() {
-    if (!this.data.code) return
-    wx.setClipboardData({ data: `绑定 ${this.data.code}`,
-      success: () => wx.showToast({ title: '已复制，去微信发送给助手', icon: 'none' }) })
-  },
   modal({ title = '', content = '', confirmText = '确定', cancelText = '取消', danger = false }) {
     return new Promise(resolve => {
       this._modalResolve = resolve
@@ -241,14 +221,10 @@ Page({
       this.pollCancelled = true
       this.loginSession = ''
       await app.request(`/api/agent-bindings/${provider}`, { method: 'DELETE' })
-      this.setData({ code: '', codeProvider: '', expiresAt: '', qrDataUrl: '' })
+      this.setData({ qrDataUrl: '' })
       this.toast('已解除绑定')
       this.loadStatus()
     } catch (error) { this.toast(error.message) }
-  },
-  formatTime(value) {
-    const date = new Date(value)
-    return Number.isNaN(date.getTime()) ? '' : `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
   },
   toast(title) { wx.showToast({ title: title || '操作失败', icon: 'none' }) },
 })

@@ -1,5 +1,5 @@
 <view class="page-root has-wallpaper {{nightMode ? 'night' : ''}} {{backgroundPath ? '' : 'default-wallpaper'}}">
-  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/misty-lake.jpg'}}" mode="aspectFill"></image>
+  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
   <view class="page-wallpaper-tint"></view>
   <view class="page-wallpaper-bottom-fade" aria-hidden="true"></view>
   <scroll-view class="page-scroll {{currentTab === 'home' ? '' : 'page-scroll-hidden'}}" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-default-style="{{nightMode ? 'white' : 'black'}}" refresher-background="transparent" refresher-triggered="{{refreshing}}" bindrefresherrefresh="onRefresh">
@@ -7,20 +7,29 @@
     <view class="control-wrap" wx:if="{{schedule}}">
       <view class="control-card card">
         <view class="term-week-bar">
-          <view class="term-picker {{scheduleScope === 'mine' && (!schedules || schedules.length === 1 || schedules.length === 0) ? 'static' : ''}}"
-                hover-class="{{scheduleScope === 'others' || (schedules && schedules.length > 1) ? 'term-picker-hover' : ''}}"
+          <view class="term-picker {{scheduleScope === 'mine' && (!schedules || schedules.length === 1 || schedules.length === 0) && (!otherPeople || !otherPeople.length) ? 'static' : ''}}"
+                hover-class="{{scheduleScope === 'others' || (schedules && schedules.length > 1) || (otherPeople && otherPeople.length > 0) ? 'term-picker-hover' : ''}}"
                 hover-stay-time="80"
                 bindtap="onTermPickerTap"
-                aria-label="{{scheduleScope === 'others' ? '切换人员或返回我的课表' : (schedules && schedules.length > 1 ? '切换学期' : '当前学期')}}">
+                aria-label="{{scheduleScope === 'others' ? '切换人员或返回我的课表' : (schedules && schedules.length > 1 || (otherPeople && otherPeople.length > 0) ? '切换学期或同学课表' : '当前学期')}}">
             <text class="term-title-text">{{scheduleScope === 'others' && otherPerson ? ((otherPerson.remark || otherPerson.snapshot.student.name) + ' · ' + (schedule.term || schedule.name)) : (schedule.term || schedule.name)}}</text>
             <text class="term-chevron" wx:if="{{scheduleScope === 'others'}}">换人 ▾</text>
-            <text class="term-chevron" wx:elif="{{schedules && schedules.length > 1}}">▾</text>
+            <text class="term-chevron" wx:elif="{{(schedules && schedules.length > 1) || (otherPeople && otherPeople.length > 0)}}">▾</text>
           </view>
           <view class="week-inline">
-            <view class="week-chip" hover-class="week-chip-hover" hover-stay-time="100" bindtap="toggleWeekPicker" aria-label="选择周数">
-              <text class="week-chip-text">第 {{week}} 周</text>
-              <text class="week-chip-badge" wx:if="{{weekIsCurrent}}">本周</text>
-              <text class="week-chip-arrow">{{weekOpen ? '⌃' : '⌄'}}</text>
+            <view class="week-stepper">
+              <view class="week-step-btn {{week === 1 ? 'disabled' : ''}}" hover-class="week-chip-hover" hover-stay-time="80" bindtap="previousWeek" aria-label="上一周">
+                <view class="ui-icon ui-icon-sm ui-icon-chevron-left"></view>
+              </view>
+              <view class="week-chip" hover-class="week-chip-hover" hover-stay-time="100" bindtap="toggleWeekPicker" aria-label="选择周数">
+                <text class="week-chip-text">第 {{week}} 周</text>
+                <text class="week-chip-badge" wx:if="{{weekIsCurrent}}">本周</text>
+                <text class="week-chip-badge back" wx:elif="{{scheduleActive}}" catchtap="goCurrentWeek">回本周</text>
+                <text class="week-chip-arrow">{{weekOpen ? '⌃' : '⌄'}}</text>
+              </view>
+              <view class="week-step-btn {{week === weekCount ? 'disabled' : ''}}" hover-class="week-chip-hover" hover-stay-time="80" bindtap="nextWeek" aria-label="下一周">
+                <view class="ui-icon ui-icon-sm ui-icon-chevron-right"></view>
+              </view>
             </view>
           </view>
         </view>
@@ -67,10 +76,10 @@
     <view class="empty card glass-card" wx:elif="{{!schedule && scheduleScope === 'others'}}">
       <view class="empty-hero">
         <view class="empty-icon-box">
-          <text class="empty-icon-glyph">👥</text>
+          <view class="ui-icon ui-icon-lg ui-icon-users"></view>
         </view>
         <text class="empty-title">还没有添加同学课表</text>
-        <text class="empty-desc">可查找并保存室友、同学的课表，支持切换学期与备注，与自己的课表完全独立。</text>
+        <text class="empty-desc">查找并保存室友或同学的课表，与自己的课表独立管理。</text>
         <view class="empty-buttons-row">
           <button class="empty-button" hover-class="empty-button-hover" bindtap="openOtherSearch">
             <text class="empty-button-icon">＋</text>
@@ -83,49 +92,16 @@
     <view class="empty card glass-card" wx:elif="{{!schedule}}">
       <view class="empty-hero">
         <view class="empty-icon-box">
-          <text class="empty-icon-glyph">📅</text>
+          <view class="ui-icon ui-icon-lg ui-icon-calendar"></view>
         </view>
         <text class="empty-title">从这里开启你的课表</text>
-        <text class="empty-desc">找到自己的学校身份，同步学期课表，就能查看每天的课程安排。</text>
+        <text class="empty-desc">绑定学校身份后自动同步学期课表。</text>
         <view class="empty-buttons-row">
           <button class="empty-button" hover-class="empty-button-hover" bindtap="openAcademicQuery">
             <text>{{boundStudent ? '同步学校课表' : '绑定并同步课表'}}</text>
           </button>
         </view>
         <button class="empty-import-link" hover-class="empty-button-hover" bindtap="chooseCenterImport">已有 Excel 文件？备用导入 ›</button>
-      </view>
-
-      <view class="empty-guide">
-        <view class="guide-head">
-          <text class="guide-badge">💡</text>
-          <text class="guide-title">第一次使用 · 这样开始</text>
-        </view>
-        <view class="guide-steps">
-          <view class="guide-step">
-            <view class="step-badge">1</view>
-            <view class="step-main">
-              <text class="step-title">查找自己的身份</text>
-              <text class="step-desc">输入姓名、班级或专业，找到对应的学生档案。</text>
-            </view>
-          </view>
-          <view class="guide-step">
-            <view class="step-badge">2</view>
-            <view class="step-main">
-              <text class="step-title">确认姓名与班级</text>
-              <text class="step-desc">核对学生信息后确认绑定，系统会开始同步默认学期。</text>
-            </view>
-          </view>
-          <view class="guide-step">
-            <view class="step-badge">3</view>
-            <view class="step-main">
-              <text class="step-title">同步完成，查看课程</text>
-              <text class="step-desc">同步完成后返回课表页，按周查看课程；需要其他学期时，可在学校身份页切换并同步。</text>
-            </view>
-          </view>
-        </view>
-        <view class="guide-footer">
-          <text class="guide-footer-tip">学校连接暂不可用？将教务导出的 Excel 发到微信聊天，再从备用入口选择文件导入。</text>
-        </view>
       </view>
     </view>
 
@@ -141,7 +117,7 @@
         </view>
         <view class="table-body" style="height:{{gridHeight}}rpx; --row-height:{{rowHeightRpx || 112}}rpx">
           <view class="section-column">
-            <view class="section-cell" wx:for="{{shownSections}}" wx:key="number">
+            <view class="section-cell {{item.isCurrent ? 'current' : (item.isNext ? 'next' : '')}}" wx:for="{{shownSections}}" wx:key="number">
               <text class="section-number">{{item.number}}</text>
               <text class="section-time">{{item.start}}</text>
               <text class="section-time">{{item.end}}</text>
@@ -152,7 +128,8 @@
               <view class="grid-cell" wx:for="{{shownSections}}" wx:for-item="section" wx:key="number"></view>
             </view>
             <view class="course-slot" wx:for="{{gridCourses}}" wx:key="id" style="{{item.slotStyle}}">
-              <view class="grid-course" data-course="{{item}}" hover-class="course-pressed" hover-start-time="0" bindtap="openCourseDetail" style="{{item.jellyStyle}}">
+              <view class="grid-course {{item.isNow ? 'is-now' : ''}}" data-course="{{item}}" hover-class="course-pressed" hover-start-time="0" bindtap="openCourseDetail" style="{{item.jellyStyle}}">
+                <text class="live-dot" wx:if="{{item.isNow}}"></text>
                 <text class="adjusted-tag" wx:if="{{item.adjusted}}">调</text>
                 <text class="grid-course-name" style="{{item.nameStyle}}">{{item.name}}</text>
                 <text class="grid-course-meta" style="{{item.metaStyle}}">{{item.room || '教室待定'}}</text>
@@ -169,17 +146,16 @@
   </view>
 </scroll-view>
 
-<!-- 我的（个人中心）页面内容：用户身份模块 + 四大条形核心服务 -->
+<!-- 我的（个人中心）页面内容：用户身份模块 + 极简核心服务列表 -->
 <scroll-view class="page-scroll mine-scroll {{currentTab === 'mine' ? '' : 'page-scroll-hidden'}}" scroll-y enhanced show-scrollbar="{{false}}">
   <view class="page-content mine-page-content">
 
     <!-- 用户身份模块：绑定学校身份显示姓名与班级，未绑定提示去绑定 -->
     <view class="mine-user-card card" hover-class="mine-user-card-hover" hover-stay-time="100" bindtap="openAcademicQuery">
       <view class="mine-user-avatar-wrap">
-        <view class="user-avatar-glow"></view>
         <view class="mine-user-avatar {{boundStudent ? 'bound' : ''}}">
           <text wx:if="{{boundStudent}}">{{boundStudent.name[0] || '学'}}</text>
-          <text wx:else class="user-default-icon">👤</text>
+          <view wx:else class="ui-icon ui-icon-user"></view>
         </view>
       </view>
       <view class="mine-user-info-col">
@@ -191,7 +167,7 @@
           </view>
         </view>
         <text class="mine-user-sub-desc" wx:if="{{boundStudent}}">{{boundStudent.class_name ? boundStudent.class_name + ' · ' : ''}}已同步学校课表</text>
-        <text class="mine-user-sub-desc" wx:else>点击绑定学校教务，自动同步课表与学生姓名</text>
+        <text class="mine-user-sub-desc" wx:else>绑定学校教务，自动同步课表与学期</text>
       </view>
       <view class="mine-user-action-arrow">
         <text class="action-arrow-text">{{boundStudent ? '管理' : '绑定'}}</text>
@@ -199,34 +175,11 @@
       </view>
     </view>
 
-    <!-- 核心四大服务：条形卡片排列 -->
+    <!-- 核心服务：去重后的精简条形卡片 -->
     <view class="mine-services-list">
-      <!-- 模块 1：课表中心 -->
-      <view class="mine-service-item card" hover-class="mine-service-item-hover" hover-stay-time="80" bindtap="openImportModal">
-        <view class="service-icon-box icon-blue">
-          <text class="service-emoji">📥</text>
-        </view>
-        <view class="service-text-col">
-          <text class="service-title">课表中心</text>
-          <text class="service-desc">从学校更新 · Excel 备用导入</text>
-        </view>
-        <view class="service-right-group">
-          <text class="service-tag tag-blue">课表来源</text>
-          <text class="service-arrow">›</text>
-        </view>
-      </view>
-
-      <view class="mine-service-item card" wx:if="{{schedule && scheduleScope === 'mine' && !schedule.academic_student_id}}" bindtap="openSemester" hover-class="mine-service-item-hover">
-        <view class="service-text-col">
-          <text class="service-title">学期设置</text>
-          <text class="service-desc">修改备用课表学期日期或删除课表</text>
-        </view>
-        <text class="service-arrow">›</text>
-      </view>
-      <!-- 模块 2：同学课表 -->
       <view class="mine-service-item card" hover-class="mine-service-item-hover" hover-stay-time="80" bindtap="openOtherFromMine">
         <view class="service-icon-box icon-purple">
-          <text class="service-emoji">👥</text>
+          <view class="ui-icon ui-icon-users"></view>
         </view>
         <view class="service-text-col">
           <text class="service-title">同学课表</text>
@@ -238,14 +191,13 @@
         </view>
       </view>
 
-      <!-- 模块 2：课表助手 -->
       <view class="mine-service-item card" hover-class="mine-service-item-hover" hover-stay-time="80" bindtap="openAgent">
         <view class="service-icon-box icon-cyan">
-          <text class="service-emoji">✦</text>
+          <view class="ui-icon ui-icon-sparkle"></view>
         </view>
         <view class="service-text-col">
           <text class="service-title">课表助手</text>
-          <text class="service-desc">连接微信 ClawBot，自然语言实时问课</text>
+          <text class="service-desc">连接微信 ClawBot，实时问答与提醒</text>
         </view>
         <view class="service-right-group">
           <text class="service-tag tag-cyan">AI 问答</text>
@@ -253,20 +205,40 @@
         </view>
       </view>
 
-      <!-- 模块 3：外观与主题 -->
       <view class="mine-service-item card" hover-class="mine-service-item-hover" hover-stay-time="80" bindtap="openThemeSheet">
         <view class="service-icon-box icon-amber">
-          <text class="service-emoji">◐</text>
+          <view class="ui-icon ui-icon-palette"></view>
         </view>
         <view class="service-text-col">
           <text class="service-title">外观与主题</text>
-          <text class="service-desc">日夜间高透晶体 · 自定义课表背景壁纸</text>
+          <text class="service-desc">点击更换背景 · 右侧快捷切换日/夜</text>
         </view>
         <view class="service-right-group">
-          <text class="service-tag tag-amber">{{nightMode ? '夜间模式' : '日间模式'}}</text>
+          <view class="service-tag tag-amber theme-quick-toggle" hover-class="week-chip-hover" hover-stop-propagation="{{true}}" catchtap="toggleNightMode">
+            <text>{{nightMode ? '切换日间' : '切换夜间'}}</text>
+          </view>
           <text class="service-arrow">›</text>
         </view>
       </view>
+
+      <view class="mine-service-item card" wx:if="{{schedule && scheduleScope === 'mine' && !schedule.academic_student_id}}" bindtap="openSemester" hover-class="mine-service-item-hover" hover-stay-time="80">
+        <view class="service-icon-box icon-blue">
+          <view class="ui-icon ui-icon-sliders"></view>
+        </view>
+        <view class="service-text-col">
+          <text class="service-title">学期设置</text>
+          <text class="service-desc">修改备用课表学期日期或删除课表</text>
+        </view>
+        <view class="service-right-group">
+          <text class="service-arrow">›</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="mine-footer-link" hover-class="mine-service-item-hover" hover-stay-time="80" bindtap="chooseCenterImport">
+      <view class="ui-icon ui-icon-sm ui-icon-file"></view>
+      <text>Excel 课表备用导入</text>
+      <text class="mine-footer-arrow">›</text>
     </view>
 
     <view class="bottom-safe"></view>
@@ -412,93 +384,22 @@
   </view>
 </view>
 
-<!-- 课表分享弹窗 -->
-
-
 <!-- 底部悬浮双 Tab 导航条：首页（课表）与我的 -->
 <view class="action-dock tab-dock {{nightMode ? 'night' : ''}}" aria-label="底部导航">
   <view class="dock-sheen" aria-hidden="true"></view>
   <view class="dock-item tab-dock-item {{currentTab === 'home' ? 'active' : ''}}" hover-class="dock-item-hover" hover-stay-time="80" data-tab="home" bindtap="switchTab">
     <view class="tab-icon-wrap">
-      <text class="dock-icon">📅</text>
+      <view class="ui-icon ui-icon-calendar"></view>
       <view class="tab-active-dot" wx:if="{{currentTab === 'home'}}"></view>
     </view>
-    <text class="dock-label">首页</text>
+    <text class="dock-label">课表</text>
   </view>
   <view class="dock-item tab-dock-item {{currentTab === 'mine' ? 'active' : ''}}" hover-class="dock-item-hover" hover-stay-time="80" data-tab="mine" bindtap="switchTab">
     <view class="tab-icon-wrap">
-      <text class="dock-icon">👤</text>
+      <view class="ui-icon ui-icon-user"></view>
       <view class="tab-active-dot" wx:if="{{currentTab === 'mine'}}"></view>
     </view>
     <text class="dock-label">我的</text>
   </view>
 </view>
-</view>
-
-<!-- 课表中心弹窗：彻底重构为高透液态毛玻璃选项卡 -->
-<view class="mask {{nightMode ? 'night' : ''}}" wx:if="{{scheduleCenterOpen}}" bindtap="closeScheduleCenter">
-  <view class="dialog schedule-center-dialog" catchtap="noop">
-    <view class="dialog-handle"></view>
-    <view class="schedule-center-header">
-      <view>
-        <text class="dialog-eyebrow">SCHEDULE HUB</text>
-        <text class="dialog-title">课表中心</text>
-      </view>
-      <button class="sheet-close-btn" bindtap="closeScheduleCenter">✕</button>
-    </view>
-    <text class="center-description">同步自己的学校课表，也可以备用导入或收藏同学课表</text>
-
-    <view class="center-options-list">
-      <!-- 选项 1：绑定学校身份 -->
-      <view class="center-option-card opt-academic" hover-class="center-option-hover" hover-stay-time="80" bindtap="openAcademicQuery">
-        <view class="opt-icon-badge opt-icon-blue">
-          <text class="opt-emoji">🏫</text>
-        </view>
-        <view class="opt-content">
-          <view class="opt-title-row">
-            <text class="opt-title">绑定学校身份</text>
-            <text class="opt-tag tag-blue">教务同步</text>
-          </view>
-          <text class="opt-desc">查找自己的学生档案，确认绑定后同步默认学期课表</text>
-        </view>
-        <text class="opt-arrow">›</text>
-      </view>
-
-      <!-- 选项 2：导入课表 -->
-      <view class="center-option-card opt-excel" hover-class="center-option-hover" hover-stay-time="80" bindtap="chooseCenterImport">
-        <view class="opt-icon-badge opt-icon-green">
-          <text class="opt-emoji">📊</text>
-        </view>
-        <view class="opt-content">
-          <view class="opt-title-row">
-            <text class="opt-title">备用：Excel 导入</text>
-            <text class="opt-tag tag-green">智能解析</text>
-          </view>
-          <text class="opt-desc">选择微信聊天中的教务 Excel 文件，解析后确认导入</text>
-        </view>
-        <text class="opt-arrow">›</text>
-      </view>
-
-      <!-- 选项 3：同学课表 -->
-      <view class="center-option-card opt-others" hover-class="center-option-hover" hover-stay-time="80" bindtap="openOtherFromMine">
-        <view class="opt-icon-badge opt-icon-purple">
-          <text class="opt-emoji">👥</text>
-        </view>
-        <view class="opt-content">
-          <view class="opt-title-row">
-            <text class="opt-title">同学课表</text>
-            <text class="opt-tag tag-purple">独立收藏</text>
-          </view>
-          <text class="opt-desc">查找并收藏多位同学的课表，与自己的课表独立管理</text>
-        </view>
-        <text class="opt-arrow">›</text>
-      </view>
-
-
-    </view>
-
-    <view class="dialog-actions">
-      <button class="btn dialog-cancel" bindtap="closeScheduleCenter">关闭</button>
-    </view>
-  </view>
 </view>

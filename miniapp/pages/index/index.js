@@ -192,8 +192,30 @@ function sectionCountFor(schedule) {
   const ends = (schedule && schedule.courses || []).map(item => Number(item.end_section) || 0)
   return Math.min(12, Math.max(10, ...ends, 10))
 }
+function parseMinutes(hhmm) {
+  const parts = String(hhmm || '').split(':').map(Number)
+  return parts.length === 2 ? parts[0] * 60 + parts[1] : -1
+}
+function currentSectionState(now = new Date()) {
+  const mins = now.getHours() * 60 + now.getMinutes()
+  const weekday = now.getDay() || 7
+  let activeSection = null
+  let nextSection = null
+  for (const item of sections) {
+    const start = parseMinutes(item.start)
+    const end = parseMinutes(item.end)
+    if (start <= mins && mins <= end) {
+      activeSection = item.number
+      break
+    }
+    if (start > mins && !nextSection) {
+      nextSection = item.number
+    }
+  }
+  return { weekday, activeSection, nextSection }
+}
 // 同名相邻节次合并为连堂大块，与源项目 ScheduleGrid.displayCourses 对齐
-function displayCourses(schedule, week, count, colorMap, rowHeight = ROW_HEIGHT) {
+function displayCourses(schedule, week, count, colorMap, rowHeight = ROW_HEIGHT, liveState = null) {
   const width = 100 / 7
   const shown = (schedule && schedule.courses || [])
     .filter(item => item.weekday >= 1 && item.weekday <= 7 && (item.weeks && item.weeks.includes(week)))
@@ -235,6 +257,8 @@ function displayCourses(schedule, week, count, colorMap, rowHeight = ROW_HEIGHT)
       ...course,
       // 与母版一致：网格颜色恒按课名查调色板，保证同名课程同色
       displayColor: colorMap[courseKey(course.name)] || DEFAULT_COLOR,
+      isNow: Boolean(liveState && liveState.activeSection && course.weekday === liveState.weekday
+        && course.start_section <= liveState.activeSection && course.end_section >= liveState.activeSection),
       slotStyle: `left:${(course.weekday - 1) * width}%;width:${width}%;top:${(course.start_section - 1) * rowHeight}rpx;height:${(course.end_section - course.start_section + 1) * rowHeight}rpx;`,
       jellyStyle: jellyStyle(colorMap[courseKey(course.name)] || DEFAULT_COLOR),
       nameStyle: `font-size:${font}rpx;-webkit-line-clamp:${Math.min(maxLines, 8)};`,
@@ -281,17 +305,33 @@ Page({
     if (this.otherBusy) return
     if (this.data.scheduleScope === 'mine') {
       const schedules = (this.data.schedules || []).filter(item => item.variant_type !== 'adjusted')
-      if (schedules.length <= 1) return
+      const otherPeople = this.data.otherPeople || []
+      if (schedules.length <= 1 && !otherPeople.length) return
       const currentId = this.data.schedule && this.data.schedule.id
-      const items = schedules.map(s => ({
-        text: `${s.id === currentId ? '✓ ' : '📅 '}${s.term || s.name}`
-      }))
+      const items = []
+      const actions = []
+      if (schedules.length > 1) {
+        schedules.forEach(s => {
+          items.push({ text: `${s.id === currentId ? '✓ ' : '📅 '}${s.term || s.name}` })
+          actions.push({ type: 'schedule', schedule: s })
+        })
+      }
+      otherPeople.forEach(p => {
+        const label = (p.remark ? `${p.remark}（${p.snapshot.student.name}）` : p.snapshot.student.name)
+          + (p.snapshot.student.class_name ? ` · ${p.snapshot.student.class_name}` : '')
+        items.push({ text: `👤 ${label}` })
+        actions.push({ type: 'person', person: p })
+      })
       const { tapIndex } = await this.actionSheet(items)
-      if (tapIndex >= 0 && tapIndex < schedules.length) {
-        const chosen = schedules[tapIndex]
-        if (chosen.id !== currentId) {
-          this.applySchedules(schedules, chosen.id)
+      if (tapIndex < 0 || tapIndex >= actions.length) return
+      const chosen = actions[tapIndex]
+      if (chosen.type === 'schedule') {
+        if (chosen.schedule.id !== currentId) {
+          this.applySchedules(schedules, chosen.schedule.id)
         }
+      } else if (chosen.type === 'person') {
+        this.previewOther = chosen.person
+        await this.switchScheduleScope('others')
       }
       return
     }
@@ -378,7 +418,6 @@ Page({
     })
     this.applyWeek(termWeek(schedule))
   },
-  chooseOtherPerson(e) { if (!this.otherBusy) this.showOtherPerson(this.data.otherPeople[Number(e.detail.value)]) },
   async openOtherUpdateMenu() {
     if (this.otherBusy || this._openingOtherUpdateMenu) return
     if (this.data.otherSyncActive) { this.toast(this.data.otherSyncText); return }
@@ -521,8 +560,6 @@ Page({
     wx.navigateTo({ url: '/pages/others/others?studentId=' + encodeURIComponent(person.student_id) })
   },
   openAcademicQuery() { this.setData({ scheduleScope: 'mine', scheduleCenterOpen: false }); wx.navigateTo({ url: '/pages/academic/academic' }) },
-  openImportModal() { this.setData({ scheduleCenterOpen: true }) },
-  closeScheduleCenter() { this.setData({ scheduleCenterOpen: false }) },
   chooseCenterImport() { this.setData({ scheduleCenterOpen: false }); this.openFileImportModal() },
 
   switchTab(e) {
@@ -534,15 +571,6 @@ Page({
     wx.setNavigationBarTitle({
       title: tab === 'mine' ? '个人中心' : '序时课表'
     })
-  },
-  clearBackground() {
-    if (!this.data.backgroundPath) {
-      this.toast('当前已是默认背景')
-      return
-    }
-    wx.removeStorageSync('schedule_background')
-    this.setData({ backgroundPath: '' })
-    this.toast('已恢复默认背景')
   },
   data: {
     scheduleScope: 'mine', otherPeople: [], otherPerson: null, otherBusy: false,
@@ -762,22 +790,40 @@ Page({
     const dates = datesForWeek(this.data.schedule, safeWeek)
     const sectionCount = sectionCountFor(this.data.schedule)
     const rowHeight = this.computeRowHeight(sectionCount)
-    this.setData({
+    const weekIsCurrent = !!this.data.schedule && !!this.data.scheduleActive && safeWeek === termWeek(this.data.schedule)
+    const liveState = weekIsCurrent ? currentSectionState() : null
+    const updates = {
       week: safeWeek,
       weekCount: count,
-      weekIsCurrent: !!this.data.schedule && !!this.data.scheduleActive && safeWeek === termWeek(this.data.schedule),
-      weekOptions: buildWeekOptions(this.data.schedule, count, safeWeek),
+      weekIsCurrent,
       weekDays: dates.weekDays,
       monthLabel: dates.monthLabel,
-      shownSections: sections.slice(0, sectionCount),
+      shownSections: sections.slice(0, sectionCount).map(item => ({
+        ...item,
+        isCurrent: Boolean(liveState && liveState.activeSection === item.number),
+        isNext: Boolean(liveState && !liveState.activeSection && liveState.nextSection === item.number),
+      })),
       rowHeightRpx: rowHeight,
       gridHeight: sectionCount * rowHeight,
-      gridCourses: displayCourses(this.data.schedule, safeWeek, sectionCount, buildColorMap(this.data.schedule && this.data.schedule.courses), rowHeight),
-    })
+      gridCourses: displayCourses(this.data.schedule, safeWeek, sectionCount, buildColorMap(this.data.schedule && this.data.schedule.courses), rowHeight, liveState),
+    }
+    if (this.data.weekOpen) {
+      updates.weekOptions = buildWeekOptions(this.data.schedule, count, safeWeek)
+    }
+    this.setData(updates)
   },
-  previousWeek() { this.applyWeek(this.data.week - 1) },
-  nextWeek() { this.applyWeek(this.data.week + 1) },
-  goCurrentWeek() { this.applyWeek(termWeek(this.data.schedule)) },
+  previousWeek() {
+    if (this.data.week <= 1) return
+    this.applyWeek(this.data.week - 1)
+  },
+  nextWeek() {
+    if (this.data.week >= this.data.weekCount) return
+    this.applyWeek(this.data.week + 1)
+  },
+  goCurrentWeek() {
+    this.setData({ weekOpen: false })
+    this.applyWeek(termWeek(this.data.schedule))
+  },
   // 课表区左右滑动切换周次；纵向滚动与长按拖拽不受影响
   onSwipeStart(event) {
     const touch = event.touches && event.touches[0]
@@ -799,7 +845,15 @@ Page({
     this.applyWeek(target)
   },
   toggleWeekPicker() {
-    this.setData({ weekOpen: !this.data.weekOpen })
+    const next = !this.data.weekOpen
+    if (next) {
+      this.setData({
+        weekOpen: true,
+        weekOptions: buildWeekOptions(this.data.schedule, this.data.weekCount, this.data.week),
+      })
+    } else {
+      this.setData({ weekOpen: false })
+    }
   },
   selectWeek(event) {
     const week = Number(event.currentTarget.dataset.week)
@@ -1024,9 +1078,6 @@ Page({
   // ===== 导入（Excel 课表导入）=====
   openFileImportModal() {
     this.setData({ importOpen: true })
-  },
-  onImportTap() {
-    this.openImportModal()
   },
   chooseFile() {
     wx.chooseMessageFile({

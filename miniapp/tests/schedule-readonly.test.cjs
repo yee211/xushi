@@ -149,3 +149,32 @@ test('failed cache write cannot give old data a fresh timestamp', async () => {
   assert.equal(storage.get('schedules_cache_at'), '2026-10-01T00:00:00Z')
   assert.equal(page.data.schedule.id, 2)
 })
+
+test('applyWeek highlights current section and course on active week and skips weekOptions unless picker is open', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../pages/index/index.js'), 'utf8')
+  const sandbox = { getApp: () => ({}), Page: () => {} }
+  vm.runInNewContext(source + '\nthis.currentSectionState = currentSectionState; this.displayCourses = displayCourses', sandbox)
+  const inClass = sandbox.currentSectionState(new Date('2026-11-26T08:35:00'))
+  assert.equal(inClass.weekday, 4)
+  assert.equal(inClass.activeSection, 1)
+  const beforeNext = sandbox.currentSectionState(new Date('2026-11-26T10:10:00'))
+  assert.equal(beforeNext.activeSection, null)
+  assert.equal(beforeNext.nextSection, 3)
+
+  const courses = sandbox.displayCourses(
+    { courses: [{ id: 1, name: '高数', weekday: 4, start_section: 1, end_section: 2, weeks: [1] }] },
+    1,
+    10,
+    {},
+    100,
+    inClass,
+  )
+  assert.equal(courses[0].isNow, true)
+
+  const { page } = harness()
+  page.applySchedules([{ id: 1, courses: [], start_date: '2026-09-07', end_date: '2027-01-24' }], 1)
+  assert.equal(page.data.weekOptions.length, 0)
+  page.toggleWeekPicker()
+  assert.equal(page.data.weekOpen, true)
+  assert.ok(page.data.weekOptions.length > 0)
+})

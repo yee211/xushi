@@ -8,11 +8,11 @@ Page({
     if (this._loaded) this.loadSavedPeople()
     if (wx.setNavigationBarColor) {
       try {
-        const pending = wx.setNavigationBarColor({
-          frontColor: (nightMode || backgroundPath) ? '#ffffff' : '#000000',
-          backgroundColor: nightMode ? '#070d19' : (backgroundPath ? '#000000' : '#f3f6fb')
+        wx.setNavigationBarColor({
+          frontColor: nightMode ? '#ffffff' : '#000000',
+          backgroundColor: nightMode ? '#0b1220' : '#f3f6fb',
+          fail: () => {},
         })
-        if (pending && typeof pending.catch === 'function') pending.catch(() => {})
       } catch (_) {}
     }
   },

@@ -1,28 +1,12 @@
-<view class="others-page {{nightMode ? 'night' : ''}} {{backgroundPath ? 'has-wallpaper' : ''}}">
-  <block wx:if="{{backgroundPath}}">
-    <image class="page-wallpaper" src="{{backgroundPath}}" mode="aspectFill"></image>
-    <view class="page-wallpaper-tint"></view>
-  </block>
-  <view class="ambient" wx:else aria-hidden="true">
-    <view class="orb orb-a"></view>
-    <view class="orb orb-b"></view>
-    <view class="orb orb-c"></view>
-  </view>
+<view class="others-page has-wallpaper {{nightMode ? 'night' : ''}}">
+  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
+  <view class="page-wallpaper-tint"></view>
 
   <scroll-view class="others-scroll" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{scrollIntoView}}" scroll-with-animation>
     <view class="others-content">
-      <!-- 顶部 Hero -->
-      <view class="others-hero">
-        <view class="hero-badge-box">
-          <text class="hero-badge-icon">👥</text>
-        </view>
-        <text class="hero-title">同学课表</text>
-        <text class="hero-desc">支持保存多位室友或同学的课表，与自己的身份和课表完全独立管理。</text>
-      </view>
-
       <view class="card others-card" wx:if="{{loadingSaved || savedPeople.length || savedError}}">
-        <text class="form-card-title">已保存 {{savedPeople.length}} 人</text>
-        <text class="form-card-subtitle">点击姓名管理学期、备注；可直接查看或移除。</text>
+        <text class="form-card-title">已保存 · {{savedPeople.length}} 人</text>
+        <text class="form-card-subtitle">点击可修改学期或备注，直接查看课表。</text>
         <text class="others-hint" wx:if="{{loadingSaved}}">正在读取已保存名单…</text>
         <view class="others-notice" wx:if="{{savedError}}">{{savedError}}</view>
         <view class="students-list">
@@ -60,9 +44,9 @@
 
       <!-- 搜索无结果空状态 -->
       <view class="card others-card empty-card" wx:if="{{searched && !students.length && !busy}}">
-        <text class="empty-icon">🔍</text>
+        <view class="ui-icon ui-icon-lg ui-icon-search empty-search-icon"></view>
         <text class="empty-title">未找到匹配的同学</text>
-        <text class="empty-desc">请补充姓名或班级的部分文字后重试。</text>
+        <text class="empty-desc">请补充姓名或班级关键词后重试。</text>
       </view>
 
       <!-- 搜索结果列表 -->

@@ -9,9 +9,10 @@ Page({
     if (this.pendingTask) this.followTask(this.pendingTask)
     if (wx.setNavigationBarColor) {
       wx.setNavigationBarColor({
-        frontColor: (nightMode || backgroundPath) ? '#ffffff' : '#000000',
-        backgroundColor: nightMode ? '#070d19' : (backgroundPath ? '#000000' : '#f3f6fb')
-      }).catch(() => {})
+        frontColor: nightMode ? '#ffffff' : '#000000',
+        backgroundColor: nightMode ? '#0b1220' : '#f3f6fb',
+        fail: () => {},
+      })
     }
   },
   async onLoad() {
