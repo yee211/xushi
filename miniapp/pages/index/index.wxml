@@ -193,14 +193,14 @@
 
       <view class="mine-service-item card" hover-class="mine-service-item-hover" hover-stay-time="80" bindtap="openAgent">
         <view class="service-icon-box icon-cyan">
-          <view class="ui-icon ui-icon-sparkle"></view>
+          <view class="ui-icon ui-icon-link"></view>
         </view>
         <view class="service-text-col">
-          <text class="service-title">课表助手</text>
-          <text class="service-desc">连接微信 ClawBot，实时问答与提醒</text>
+          <text class="service-title">连接与同步</text>
+          <text class="service-desc">绑定外部提醒渠道与序时 App 账号</text>
         </view>
         <view class="service-right-group">
-          <text class="service-tag tag-cyan">AI 问答</text>
+          <text class="service-tag tag-cyan">多端同步</text>
           <text class="service-arrow">›</text>
         </view>
       </view>
@@ -337,7 +337,7 @@
 
     <view class="dialog-actions" wx:elif="{{importFile}}">
       <button class="btn dialog-cancel" disabled="{{uploading}}" bindtap="closeImport">取消</button>
-      <button class="btn primary dialog-submit" loading="{{uploading}}" disabled="{{uploading}}" bindtap="upload">开始识别</button>
+      <button class="btn primary dialog-submit" loading="{{uploading}}" disabled="{{uploading}}" bindtap="upload">开始导入</button>
     </view>
     <view class="dialog-actions" wx:else>
       <button class="btn dialog-cancel" bindtap="closeImport">取消</button>
@@ -351,7 +351,7 @@
     <view class="dialog-handle"></view>
     <text class="dialog-eyebrow">隐私保护</text>
     <text class="dialog-title">同意隐私保护指引</text>
-    <text class="privacy-text">选择课表文件、识别调课截图前，请先阅读并同意<text class="privacy-link" bindtap="openPrivacyContract">《序时课表小程序隐私保护指引》</text>。同意后才能使用文件与图片选择功能。</text>
+    <text class="privacy-text">选择课表文件或背景图片前，请先阅读并同意<text class="privacy-link" bindtap="openPrivacyContract">《序时课表小程序隐私保护指引》</text>。同意后才能使用文件与图片选择功能。</text>
     <view class="dialog-actions">
       <button class="btn dialog-cancel" bindtap="onPrivacyDisagree">拒绝</button>
       <button id="privacy-agree-btn" class="btn primary dialog-submit" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="onPrivacyAgree">同意并继续</button>

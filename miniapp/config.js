@@ -12,12 +12,8 @@ const envVersion = (() => {
 })()
 const apiBaseUrl = envVersion === 'develop' ? DEV_API_BASE_URL : PROD_API_BASE_URL
 
-// 助手开关：过审后正式开启
-const SHOW_AGENT_DEFAULT = true
-
 module.exports = {
   apiBaseUrl,
   devLogin: platform === 'devtools' && /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(apiBaseUrl),
-  showAgent: SHOW_AGENT_DEFAULT,
 }
 

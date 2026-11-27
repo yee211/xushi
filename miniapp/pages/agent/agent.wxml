@@ -4,9 +4,9 @@
 
   <view class="agent-content">
   <view class="hero">
-    <view class="spark"><view class="ui-icon ui-icon-lg ui-icon-sparkle"></view></view>
-    <text class="title">课表助手</text>
-    <text class="subtitle">连接微信 ClawBot，在聊天中随时查询课程</text>
+    <view class="spark"><view class="ui-icon ui-icon-lg ui-icon-link"></view></view>
+    <text class="title">连接与同步</text>
+    <text class="subtitle">管理课表数据同步与外部提醒渠道绑定</text>
   </view>
 
   <view class="card" wx:if="{{loading}}"><text>正在读取绑定状态…</text></view>
@@ -14,24 +14,19 @@
     <view class="card">
       <view class="status-row">
         <text class="status-dot {{claw.bound ? '' : 'off'}}"></text>
-        <text class="status-title">{{claw.bound ? '微信 ClawBot 已连接' : '连接微信 ClawBot'}}</text>
+        <text class="status-title">{{claw.bound ? '外部提醒渠道已绑定' : '绑定外部提醒渠道'}}</text>
       </view>
       <block wx:if="{{claw.bound}}">
-        <text class="description">微信 ClawBot 已可读取你的课表，试试问它：</text>
-        <view class="examples">
-          <text>“今天下午有什么课？”</text>
-          <text>“明天要带伞吗？”</text>
-          <text>“下一节课是什么？”</text>
-        </view>
+        <text class="description">已授权读取本人课表数据，用于课程提醒与日程同步。</text>
         <button class="button danger" bindtap="unbind" data-provider="weixin_ilink">解除绑定</button>
       </block>
       <block wx:else>
-        <text class="description">生成二维码后长按识别即可连接，或点击放大 / 保存到相册扫码。</text>
-        <button class="button primary" wx:if="{{!qrDataUrl}}" loading="{{connecting}}" disabled="{{connecting}}" bindtap="connectClawBot">生成连接二维码</button>
+        <text class="description">生成授权二维码后扫码确认绑定，或保存到相册后使用微信扫一扫。</text>
+        <button class="button primary" wx:if="{{!qrDataUrl}}" loading="{{connecting}}" disabled="{{connecting}}" bindtap="connectChannel">生成授权二维码</button>
         <view class="qr-box" wx:if="{{qrDataUrl}}">
           <image class="qr-image" src="{{qrDataUrl}}" mode="aspectFit" show-menu-by-longpress bindtap="previewQrcode"></image>
           <text class="qr-tip">{{loginStatus}}</text>
-          <text class="qr-hint">长按识别二维码 · 点击可放大</text>
+          <text class="qr-hint">点击可放大 · 扫码完成授权绑定</text>
           <button class="button secondary qr-save" bindtap="saveQrcode">保存到相册</button>
           <view class="verify-row" wx:if="{{needVerifyCode}}">
             <input class="verify-input" type="number" maxlength="20" value="{{verifyCode}}" bindinput="onVerifyInput" placeholder="输入数字验证码"></input>
@@ -61,7 +56,7 @@
     </view>
   </block>
 
-  <text class="agent-footnote">助手仅读取本人课表用于问答与提醒，不会修改课表内容。</text>
+  <text class="agent-footnote">绑定渠道仅读取本人课表数据用于同步与提醒，不会修改课表内容。</text>
   </view>
 
   <!-- 自定义高透毛玻璃确认弹窗（替代原生 wx.showModal） -->

@@ -108,7 +108,7 @@ Page({
     } catch (error) { this.toast(error.message) }
     finally { this.setData({ linking: false }) }
   },
-  async connectClawBot() {
+  async connectChannel() {
     this.pollCancelled = false
     this.setData({ connecting: true, loginStatus: '正在生成二维码…', needVerifyCode: false })
     try {
@@ -116,7 +116,7 @@ Page({
       this.loginSession = result.session_id
       this.setData({
         qrDataUrl: `${app.globalData.apiBaseUrl}${result.qrcode_path}`,
-        loginStatus: '长按二维码识别，或点按放大后识别' })
+        loginStatus: '请扫码确认授权，或点击放大后扫码' })
       this.pollLogin('')
       // 直接进全屏预览：微信预览态长按即可「识别图中二维码」，省掉「保存到相册→扫一扫→选图」三步
       this.previewQrcode()
@@ -153,7 +153,7 @@ Page({
         this.loginSession = ''
         this.setData({ connecting: false, qrDataUrl: '',
           loginStatus: '', needVerifyCode: false, verifyCode: '' })
-        this.toast('微信 ClawBot 连接成功')
+        this.toast('外部提醒渠道绑定成功')
         this.loadStatus()
         return
       }
@@ -164,7 +164,7 @@ Page({
       }
       if (['expired', 'verify_code_blocked', 'binded_redirect'].includes(status)) {
         const message = status === 'expired' ? '二维码已过期，请重新生成' :
-          (status === 'binded_redirect' ? '该 ClawBot 已连接过其他实例' : '验证码错误次数过多，请重试')
+          (status === 'binded_redirect' ? '该渠道已绑定其他账号' : '验证码错误次数过多，请重试')
         this.loginSession = ''
         this.setData({ connecting: false, qrDataUrl: '', loginStatus: message })
         return
@@ -212,7 +212,7 @@ Page({
     const provider = event.currentTarget.dataset.provider
     const result = await this.modal({
       title: '解除绑定',
-      content: '解除后，该渠道的助手将无法查询你的课表。',
+      content: '解除后，该外部渠道将停止同步读取你的课表数据。',
       confirmText: '解除绑定',
       danger: true,
     })

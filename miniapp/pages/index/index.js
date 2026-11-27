@@ -636,7 +636,7 @@ Page({
     } catch (e) {}
   },
   openAgent() {
-    if (this.data.scheduleScope === 'others') { this.toast('请切回我的课表使用助手'); return }
+    if (this.data.scheduleScope === 'others') { this.toast('请切回我的课表后进行连接与同步'); return }
     const scheduleId = this.data.schedule && this.data.schedule.id
     wx.navigateTo({ url: `/pages/agent/agent${scheduleId ? `?scheduleId=${scheduleId}` : ''}` })
   },
@@ -954,8 +954,6 @@ Page({
 
   // 调课记录挂在可编辑副本上；原始课表的调课中心为空时指向它的（调）版本
 
-  // ===== 调课通知图片识别 =====
-
   toggleNightMode() {
     const nightMode = !this.data.nightMode
     wx.setStorageSync('night_mode', nightMode)
@@ -1117,7 +1115,7 @@ Page({
       this.importElapsed = (this.importElapsed || 0) + 1
       const elapsed = this.importElapsed
       const text = elapsed < 5 ? '正在安全读取工作簿…'
-        : elapsed < 45 ? `正在识别课程信息… ${elapsed} 秒`
+        : elapsed < 45 ? `正在解析课程信息… ${elapsed} 秒`
         : '服务器仍在解析，请稍候；若超时可下拉刷新确认结果。'
       this.setData({ importProgressText: text })
     }, 1000)
@@ -1185,7 +1183,7 @@ Page({
         this.toast(result.replaced ? `已覆盖当前学期，共 ${importedCount} 门课程`
           : `已导入 ${importedCount} 门课程`)
       } else {
-        throw new Error('未识别出完整课表，请检查 Excel 内容或换一份整学期课表')
+        throw new Error('未解析出完整课表，请检查 Excel 内容或换一份整学期课表')
       }
     } catch (error) { this.toast(error.message) }
     finally { this.stopImportTimer(); this.setData({ uploading: false }) }
