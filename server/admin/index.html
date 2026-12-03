@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>序时 · 管理后台</title>
-  <link rel="stylesheet" href="/admin/static/admin.css?v=20261203_01">
+  <link rel="stylesheet" href="/admin/static/admin.css?v=20261203_02">
 </head>
 <body>
   <div class="ambient"><i></i><i></i><i></i></div>
@@ -184,12 +184,12 @@
 
   <!-- 添加管理员弹窗 -->
   <dialog id="adminDialog">
-    <form id="addAdminForm" class="dialog-card">
+    <form id="addAdminForm" class="dialog-card" autocomplete="off">
       <button class="dialog-close" type="button" onclick="$('adminDialog').close()">×</button>
       <p class="eyebrow">ADMIN MANAGEMENT</p>
       <h2>添加管理员</h2>
-      <label>登录账号 (3~30字符，字母/数字/下划线)<input id="newAdminUser" required pattern="[a-zA-Z0-9_-]{3,30}" placeholder="例如 op_alice"></label>
-      <label>初始密码 (至少 8 位)<input id="newAdminPass" type="password" required minlength="8" placeholder="强密码"></label>
+      <label>登录账号 (3~30字符，字母/数字/下划线)<input id="newAdminUser" autocomplete="off" required pattern="[a-zA-Z0-9_-]{3,30}" placeholder="例如 op_alice"></label>
+      <label>初始密码 (至少 8 位)<input id="newAdminPass" type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" required minlength="8" placeholder="强密码"></label>
       <label>角色权限
         <select id="newAdminRole">
           <option value="admin">普通管理员 (admin)</option>
@@ -202,6 +202,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/admin/static/admin.js?v=20261203_01" defer></script>
+  <script src="/admin/static/admin.js?v=20261203_02" defer></script>
 </body>
 </html>

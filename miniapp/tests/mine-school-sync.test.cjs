@@ -334,3 +334,94 @@ test('fetchBoundStudent resolving while syncSchoolFromMine POST is in flight doe
   assert.deepEqual(h.loads, [55])
   assert.equal(h.page.data.schoolSyncing, false)
 })
+
+test('fetchBoundStudent reloads when displayed schedule has previous student or older sync', async () => {
+  let binding = {
+    student: { id: 'stu-b', name: '李四' },
+    last_synced_at: '2026-10-02T00:00:00Z',
+    last_synced_term: '2026-2027-1',
+  }
+  const h = harness(async url => {
+    if (url === '/api/academic/binding') return binding
+    throw new Error('unexpected ' + url)
+  })
+  h.page.setData({
+    schedule: { id: 10, academic_student_id: 'stu-a', academic_synced_at: '2026-10-01T00:00:00Z', courses: [] },
+  })
+  await h.page.fetchBoundStudent()
+  assert.equal(h.loads.length, 1)
+
+  h.page.setData({
+    schedule: { id: 10, academic_student_id: 'stu-b', academic_synced_at: '2026-10-02T00:00:00Z', courses: [] },
+  })
+  binding = {
+    student: { id: 'stu-b', name: '李四' },
+    last_synced_at: '2026-10-03T00:00:00Z',
+    last_synced_term: '2026-2027-1',
+  }
+  await h.page.fetchBoundStudent()
+  assert.equal(h.loads.length, 2)
+})
+
+test('fetchBoundStudent probes latest sync task when switching to unsynced student without local task id', async () => {
+  const h = harness(async url => {
+    if (url === '/api/academic/binding') {
+      return { student: { id: 'stu-c', name: '王五' }, last_synced_at: null }
+    }
+    if (url === '/api/academic/binding/sync/tasks/latest') {
+      return { task: { id: 'job-c', state: 'running' } }
+    }
+    throw new Error('unexpected ' + url)
+  })
+  h.page.setData({
+    schedule: { id: 10, academic_student_id: 'stu-a', academic_synced_at: '2026-10-01T00:00:00Z', courses: [] },
+  })
+  await h.page.fetchBoundStudent()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.storage.get('academic_pending_task_id'), 'job-c')
+  assert.equal(h.page.data.schoolSyncing, true)
+  assert.equal(h.hasTimers(), true)
+})
+
+test('forced load bypasses in-flight schedule fetch even when schedule_id stays identical', async () => {
+  let page
+  const storage = new Map([['active_schedule_id', 10]])
+  const resolvers = []
+  let calls = 0
+  const sandbox = {
+    getApp: () => ({
+      request: async url => {
+        if (url === '/api/schedules') {
+          calls += 1
+          return new Promise(resolve => resolvers.push(resolve))
+        }
+        return []
+      },
+    }),
+    Page: value => { page = value },
+    wx: {
+      getStorageSync: key => storage.get(key),
+      setStorageSync: (key, value) => storage.set(key, value),
+      removeStorageSync: key => storage.delete(key),
+      getWindowInfo: () => ({ windowHeight: 800 }),
+    },
+  }
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../pages/index/index.js'), 'utf8'), sandbox)
+  page.setData = value => Object.assign(page.data, value)
+
+  const staleLoad = page.load(10, true)
+  const forcedLoad = page.load(10, false, true)
+  assert.equal(calls, 2)
+
+  resolvers[1]([
+    { id: 10, name: '校历', variant_type: 'original', academic_student_id: 'stu-b', academic_synced_at: '2026-10-02T00:00:00Z', courses: [{ name: '高数B', weekday: 1, start_period: 1, end_period: 2, week_numbers: [1] }], start_date: '2026-09-07', end_date: '2027-01-24' },
+  ])
+  await forcedLoad
+  resolvers[0]([
+    { id: 10, name: '校历', variant_type: 'original', academic_student_id: 'stu-a', academic_synced_at: '2026-10-01T00:00:00Z', courses: [{ name: '旧课程A', weekday: 1, start_period: 1, end_period: 2, week_numbers: [1] }], start_date: '2026-09-07', end_date: '2027-01-24' },
+  ])
+  await staleLoad
+
+  assert.equal(page.data.schedule.academic_student_id, 'stu-b')
+  assert.equal(page.data.schedule.courses[0].name, '高数B')
+})

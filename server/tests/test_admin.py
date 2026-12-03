@@ -684,6 +684,22 @@ def test_admin_ui_streamlined_structure():
     assert "nextDelay = active ? 3000 : 30000" in js
 
 
+def test_admin_secret_inputs_avoid_password_autofill():
+    from pathlib import Path
 
+    admin_dir = Path(__file__).parents[1] / "admin"
+    html = (admin_dir / "index.html").read_text(encoding="utf-8")
+    js = (admin_dir / "admin.js").read_text(encoding="utf-8")
+    css = (admin_dir / "admin.css").read_text(encoding="utf-8")
 
+    assert '<form class="llm-form" autocomplete="off"' in js
+    assert 'name="api_key" type="text" class="secret-input"' in js
+    assert 'id="schoolMailCode" type="text" class="secret-input"' in js
+    assert 'id="academicCookie" type="text" class="secret-input"' in js
+    assert 'type="password"' not in js
 
+    assert ".secret-input" in css
+    assert "-webkit-text-security: disc" in css
+
+    assert 'id="password" type="password" autocomplete="current-password"' in html
+    assert 'id="newAdminPass" type="password" autocomplete="new-password"' in html

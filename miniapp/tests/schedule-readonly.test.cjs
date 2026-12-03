@@ -178,3 +178,34 @@ test('applyWeek highlights current section and course on active week and skips w
   assert.equal(page.data.weekOpen, true)
   assert.ok(page.data.weekOptions.length > 0)
 })
+
+
+test('failed forced refresh during first load clears loading and ignores the obsolete response', async () => {
+  const requests = []
+  const { page, storage } = harness(() => new Promise((resolve, reject) => requests.push({ resolve, reject })))
+  const errors = []
+  page.toast = message => errors.push(message)
+  const first = page.load()
+  assert.equal(page.data.loading, true)
+  const refresh = page.onRefresh()
+  assert.equal(requests.length, 2)
+  requests[1].reject(new Error('断网'))
+  await refresh
+  assert.equal(page.data.loading, false)
+  assert.equal(page.data.refreshing, false)
+  assert.deepEqual(errors, ['断网'])
+
+  requests[0].resolve([{ id: 1, courses: [] }])
+  assert.equal(await first, false)
+  assert.equal(page.data.loading, false)
+  assert.equal(page.data.schedule, null)
+  assert.equal(storage.has('schedules_cache'), false)
+  assert.equal(page.loadPromise, null)
+
+  const retry = page.onRefresh()
+  requests[2].resolve([{ id: 2, courses: [] }])
+  await retry
+  assert.equal(page.data.loading, false)
+  assert.equal(page.data.refreshing, false)
+  assert.equal(page.data.schedule.id, 2)
+})

@@ -4,13 +4,13 @@ const vm = require('node:vm')
 const fs = require('node:fs')
 const path = require('node:path')
 
-function pageHarness(request) {
+function pageHarness(request, loadPrevious) {
   let config, timer
   const storage = new Map(), loads = []
   const sandbox = {
     getApp: () => ({ request }),
     Page: value => { config = value },
-    getCurrentPages: () => [{ load: async id => loads.push(id) }, {}],
+    getCurrentPages: () => [{ load: async id => { loads.push(id); if (loadPrevious) await loadPrevious(id) } }, {}],
     wx: {
       setStorageSync: (key, value) => storage.set(key, value),
       getStorageSync: key => storage.get(key),
@@ -274,4 +274,91 @@ test('obsolete in-flight poll cannot restart after a newer chain completes', asy
   assert.equal(h.page.pendingTask, null)
   assert.equal(h.hasTimer(), false)
   assert.deepEqual(h.loads, [42])
+})
+
+test('followTask persists task state and triggers previous reload even after page unload', async () => {
+  const h = pageHarness(async () => ({ id: 'job-2', state: 'queued' }))
+  h.page.onUnload()
+  await h.page.followTask({ id: 'job-2', state: 'queued' })
+  assert.equal(h.storage.get('academic_pending_task_id'), 'job-2')
+  assert.equal(h.hasTimer(), false)
+
+  await h.page.followTask({
+    id: 'job-2',
+    state: 'succeeded',
+    result: { schedule_id: 99, term: '2026-2027-1', last_synced_at: '2026-10-13T08:00:00Z' },
+  })
+  assert.equal(h.storage.get('academic_pending_task_id'), undefined)
+  assert.equal(h.storage.get('active_schedule_id'), 99)
+  assert.deepEqual({ ...h.storage.get('bound_student_sync') }, {
+    last_synced_at: '2026-10-13T08:00:00Z',
+    last_synced_term: '2026-2027-1',
+  })
+  assert.deepEqual(h.loads, [99])
+})
+
+test('bindSchool clears stale sync metadata and keeps pending task if closed during sync POST', async () => {
+  let resolvePost
+  const h = pageHarness(async (url, opts) => {
+    if (url === '/api/academic/binding' && opts && opts.method === 'PUT') {
+      return { student: { id: 'stu-b', name: '李四', default_term: '2026-2027-1' } }
+    }
+    if (url === '/api/academic/binding/sync/tasks') {
+      return new Promise(resolve => { resolvePost = resolve })
+    }
+    throw new Error('unexpected ' + url)
+  })
+  h.storage.set('bound_student_sync', { last_synced_at: '2026-09-01T00:00:00Z', last_synced_term: '2025-2026-2' })
+  h.page.data.selected = { id: 'stu-b' }
+  const bindPromise = h.page.bindSchool()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.storage.get('bound_student').id, 'stu-b')
+  assert.equal(h.storage.get('bound_student_sync'), undefined)
+  h.page.onUnload()
+  resolvePost({ id: 'job-b', state: 'queued' })
+  await bindPromise
+  assert.equal(h.storage.get('academic_pending_task_id'), 'job-b')
+  assert.equal(h.hasTimer(), false)
+})
+
+
+test('sync completion while hidden releases busy state when the page returns', async () => {
+  let finishReload
+  const h = pageHarness(async () => assert.fail('must not resume completed task'),
+    () => new Promise(resolve => { finishReload = resolve }))
+  const toasts = []
+  h.wx.showToast = options => toasts.push(options)
+  await h.page.followTask({ id: 'job', state: 'running' })
+  const lastSyncedAt = '2026-12-03T00:00:00Z'
+  const finishing = h.page.followTask({
+    id: 'job', state: 'succeeded', result: { schedule_id: 42, last_synced_at: lastSyncedAt },
+  })
+  h.page.onHide()
+  finishReload()
+  await finishing
+  h.page.onShow()
+  assert.equal(h.page.data.busy, false)
+  assert.equal(h.page.data.syncStatus, '')
+  assert.equal(h.page.data.lastSyncedText, new Date(lastSyncedAt).toLocaleString())
+  assert.equal(h.page.pendingTask, null)
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+  assert.equal(h.hasTimer(), false)
+  assert.deepEqual(h.loads, [42])
+  assert.deepEqual(toasts, [])
+})
+
+test('failed task received while hidden releases busy state and preserves its error', async () => {
+  const h = pageHarness(async () => assert.fail('must not resume failed task'))
+  h.storage.set('active_schedule_id', 77)
+  await h.page.followTask({ id: 'job', state: 'running' })
+  h.page.onHide()
+  await h.page.followTask({ id: 'job', state: 'failed', error: '学校不可用' })
+  h.page.onShow()
+  assert.equal(h.page.data.busy, false)
+  assert.equal(h.page.data.syncStatus, '')
+  assert.equal(h.page.data.error, '学校不可用')
+  assert.equal(h.page.pendingTask, null)
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+  assert.equal(h.storage.get('active_schedule_id'), 77)
+  assert.equal(h.hasTimer(), false)
 })

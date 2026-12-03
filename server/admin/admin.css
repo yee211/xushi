@@ -1446,3 +1446,7 @@ dialog { max-height: 90dvh; overflow-y: auto; }
 .more-action-row button {
   flex-shrink: 0;
 }
+
+.secret-input {
+  -webkit-text-security: disc;
+}

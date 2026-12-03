@@ -150,15 +150,15 @@ async function loadLlm() {
         </div>
         <span class="tag ${isDb ? 'processing' : 'closed'}">${isDb ? '自定义配置' : '系统默认'}</span>
       </div>
-      <form class="llm-form" onsubmit="event.preventDefault()">
+      <form class="llm-form" autocomplete="off" onsubmit="event.preventDefault()">
         <label>接口地址 (Base URL)
-          <input name="base_url" value="${esc(item.base_url || '')}" placeholder="https://api.openai.com/v1" required>
+          <input name="base_url" type="text" autocomplete="off" spellcheck="false" value="${esc(item.base_url || '')}" placeholder="https://api.openai.com/v1" required>
         </label>
         <label>模型名称 (Model)
-          <input name="model" value="${esc(item.model || '')}" placeholder="例如 qwen-plus 或 gpt-4o-mini" required>
+          <input name="model" type="text" autocomplete="off" spellcheck="false" value="${esc(item.model || '')}" placeholder="例如 qwen-plus 或 gpt-4o-mini" required>
         </label>
         <label>API Key <small class="meta">（不填写默认配置）</small>
-          <input name="api_key" type="password" placeholder="${keyPlaceholder}" autocomplete="off">
+          <input name="api_key" type="text" class="secret-input" placeholder="${keyPlaceholder}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true">
         </label>
         ${isDb && item.api_key_configured ? `<label class="checkbox-row"><input type="checkbox" name="clear_api_key"> <span>清除自定义 Key（恢复默认）</span></label>` : ''}
         <details class="llm-advanced">
@@ -166,10 +166,10 @@ async function loadLlm() {
           <div class="advanced-content">
             <div class="form-grid-3">
               <label>超时时间 (秒)
-                <input name="timeout_seconds" type="number" step="1" min="2" max="120" value="${esc(item.timeout_seconds)}">
+                <input name="timeout_seconds" type="number" step="1" min="2" max="120" autocomplete="off" value="${esc(item.timeout_seconds)}">
               </label>
               <label>最大 Token (Max Tokens)
-                <input name="max_tokens" type="number" step="10" min="50" max="16000" value="${esc(item.max_tokens)}">
+                <input name="max_tokens" type="number" step="10" min="50" max="16000" autocomplete="off" value="${esc(item.max_tokens)}">
               </label>
               <label class="checkbox-label">
                 <span>启用思考模型 (Thinking)</span>
@@ -851,13 +851,13 @@ async function loadAcademicConnection() {
   <div class="glass panel academic-card">
     <h2>QQ 邮件通知</h2>
     <p class="meta">维护需要人工处理时检查查询连接后提醒；查询后来失效时另发一次升级提醒。发件邮箱与收件邮箱可以相同。</p>
-    <form id="schoolMailForm" class="academic-form">
+    <form id="schoolMailForm" class="academic-form" autocomplete="off">
       <label class="checkbox-row"><input id="schoolMailEnabled" type="checkbox" ${mail.enabled ? 'checked' : ''}> 启用掉线邮件通知</label>
       <div class="form-row-2">
-        <label>QQ / Foxmail 发件邮箱<input id="schoolMailSender" type="email" required maxlength="254" value="${esc(mail.sender || '')}" placeholder="你的 QQ 邮箱"></label>
-        <label>通知收件邮箱<input id="schoolMailRecipient" type="email" maxlength="254" value="${esc(mail.recipient || '')}" placeholder="留空则发送给发件邮箱"></label>
+        <label>QQ / Foxmail 发件邮箱<input id="schoolMailSender" type="email" autocomplete="off" required maxlength="254" value="${esc(mail.sender || '')}" placeholder="你的 QQ 邮箱"></label>
+        <label>通知收件邮箱<input id="schoolMailRecipient" type="email" autocomplete="off" maxlength="254" value="${esc(mail.recipient || '')}" placeholder="留空则发送给发件邮箱"></label>
       </div>
-      <label>SMTP 授权码<input id="schoolMailCode" type="password" autocomplete="new-password" maxlength="128" placeholder="${mail.configured ? '已加密保存；留空保留原授权码' : '在 QQ 邮箱设置中开启 SMTP 并获取授权码'}"></label>
+      <label>SMTP 授权码<input id="schoolMailCode" type="text" class="secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" maxlength="128" placeholder="${mail.configured ? '已加密保存；留空保留原授权码' : '在 QQ 邮箱设置中开启 SMTP 并获取授权码'}"></label>
       <p class="meta">使用 QQ 邮箱 SMTP 授权码。授权码加密保存，保存后不会回显。</p>
       <button class="save" type="submit">保存通知设置</button>
       <p id="schoolMailStatus" class="meta"></p><p id="schoolMailError" class="error"></p>
@@ -870,9 +870,9 @@ async function loadAcademicConnection() {
       <div class="metric-row"><span>会话状态</span><b>${esc(labels[browser.state] || browser.state)}${browser.checked_at ? ' · 最近检查 ' + esc(new Date(browser.checked_at).toLocaleString('zh-CN')) : ''}</b></div>
       <div class="metric-row"><span>年级信息</span><b>${data.connected ? '已连接 · 年级 ' + esc(data.grades.join('、')) : esc(data.message)}</b></div>
       <p class="meta mt-10">由超级管理员维护学校登录会话。普通用户使用序时账号查询课表，学校会话不会返回给用户。</p>
-      <form id="academicConnectionForm" class="cookie-form mt-14">
-        <label>教务 Cookie<input id="academicCookie" type="password" autocomplete="off" required maxlength="16000" placeholder="从已登录学校网页的请求头复制 Cookie"></label>
-        <label>User-Agent<input id="academicAgent" maxlength="500" placeholder="对应浏览器 User-Agent" value="Mozilla/5.0"></label>
+      <form id="academicConnectionForm" class="cookie-form mt-14" autocomplete="off">
+        <label>教务 Cookie<input id="academicCookie" type="text" class="secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" required maxlength="16000" placeholder="从已登录学校网页的请求头复制 Cookie"></label>
+        <label>User-Agent<input id="academicAgent" autocomplete="off" maxlength="500" placeholder="对应浏览器 User-Agent" value="Mozilla/5.0"></label>
         <p class="meta mt-8">保存前验证连接；会话加密保存，过期后重新配置。更改 ADMIN_SESSION_SECRET 后需重新配置。</p>
         <button class="save mt-12" type="submit">验证并保存连接</button>
         <p id="academicConnectionError" class="error"></p>

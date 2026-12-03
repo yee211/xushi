@@ -1072,11 +1072,27 @@ Page({
         this._schoolBinding = null
         wx.removeStorageSync('bound_student_sync')
       }
+      const schedule = this.data.schedule
+      const studentMismatch = Boolean(student && schedule && schedule.academic_student_id && schedule.academic_student_id !== student.id)
+      const syncMismatch = Boolean(
+        student &&
+        binding.last_synced_at &&
+        schedule &&
+        schedule.academic_student_id === student.id &&
+        schedule.academic_synced_at !== binding.last_synced_at
+      )
+      if (student && binding.last_synced_at && (studentMismatch || syncMismatch)) {
+        this.load(undefined, true, true)
+      }
       if (this._startingSchoolSync) return
-      if (wx.getStorageSync('academic_pending_task_id') && student) {
+      const pending = wx.getStorageSync('academic_pending_task_id')
+      if (pending && student) {
         if (!this._schoolSyncTimer && !this._schoolSyncHidden) this.resumeSchoolSync()
       } else {
         this.updateSchoolSyncView()
+        if (student && !this._schoolSyncTimer && !this._schoolSyncHidden && (!binding.last_synced_at || studentMismatch)) {
+          this.resumeSchoolSync({ probeLatest: true })
+        }
       }
     } catch (e) {
       if (wx.getStorageSync('academic_pending_task_id') && this.data.boundStudent && !this.closed && !this._schoolSyncHidden) {
@@ -1170,7 +1186,7 @@ Page({
       this._schoolResumeFailures = 0
       const result = task.result || {}
       this.updateSchoolSyncView()
-      await this.load(result.schedule_id)
+      await this.load(result.schedule_id, false, true)
       if (stale()) return
       if (result.warnings && result.warnings.length) {
         wx.showModal({ title: '同步完成', content: '课表已同步。\n' + result.warnings.join('；'), showCancel: false, confirmText: '我知道了' })
@@ -1216,33 +1232,39 @@ Page({
       }
     }, task.state === 'queued' ? 3000 : 1500)
   },
-  async resumeSchoolSync() {
+  async resumeSchoolSync({ probeLatest = false } = {}) {
     if (this._resumingSchoolSync) return
     const pending = wx.getStorageSync('academic_pending_task_id')
-    if (!pending || !this.data.boundStudent) {
+    if ((!pending && !probeLatest) || !this.data.boundStudent) {
       this._schoolResumeFailed = false
       this._schoolResumeFailures = 0
       if (this.data.schoolSyncing) this.updateSchoolSyncView()
       return
     }
-    const revision = this._schoolSyncRevision = (this._schoolSyncRevision || 0) + 1
-    if (this._schoolSyncTimer && typeof clearTimeout === 'function') clearTimeout(this._schoolSyncTimer)
-    this._schoolSyncTimer = null
-    const stale = () => this.closed || this._schoolSyncHidden || revision !== this._schoolSyncRevision
+    const revision = probeLatest
+      ? (this._schoolSyncRevision || 0)
+      : (this._schoolSyncRevision = (this._schoolSyncRevision || 0) + 1)
+    if (!probeLatest) {
+      if (this._schoolSyncTimer && typeof clearTimeout === 'function') clearTimeout(this._schoolSyncTimer)
+      this._schoolSyncTimer = null
+    }
+    const stale = () => this.closed || this._schoolSyncHidden || revision !== (this._schoolSyncRevision || 0)
     if (stale()) return
-    this.updateSchoolSyncView({
-      syncing: true,
-      phaseText: this.data.schoolSyncing && this.data.schoolSyncText && !this._schoolResumeFailed
-        ? this.data.schoolSyncText
-        : '正在重新查看同步进度…',
-    })
+    if (!probeLatest) {
+      this.updateSchoolSyncView({
+        syncing: true,
+        phaseText: this.data.schoolSyncing && this.data.schoolSyncText && !this._schoolResumeFailed
+          ? this.data.schoolSyncText
+          : '正在重新查看同步进度…',
+      })
+    }
     this._resumingSchoolSync = true
     let latest
     try {
       latest = await app.request('/api/academic/binding/sync/tasks/latest')
     } catch (e) {
       this._resumingSchoolSync = false
-      if (stale()) return
+      if (probeLatest || stale()) return
       if ([403, 404].includes(e && e.statusCode)) {
         if (wx.getStorageSync('academic_pending_task_id') === pending) wx.removeStorageSync('academic_pending_task_id')
         this._schoolResumeFailures = 0
@@ -1261,10 +1283,31 @@ Page({
       return
     }
     this._resumingSchoolSync = false
-    if (stale()) return
+    if (stale() || (probeLatest && this._startingSchoolSync)) return
     this._schoolResumeFailures = 0
     this._schoolResumeFailed = false
     const task = latest && latest.task
+    if (probeLatest) {
+      if (!task) return
+      if (task.state === 'queued' || task.state === 'running') {
+        wx.setStorageSync('academic_pending_task_id', task.id)
+        await this.followSchoolSync(task)
+        return
+      }
+      if (task.state === 'succeeded') {
+        const result = task.result || {}
+        const schedule = this.data.schedule
+        if (result.schedule_id && (
+          !schedule ||
+          schedule.id !== result.schedule_id ||
+          (schedule.academic_student_id && this.data.boundStudent && schedule.academic_student_id !== this.data.boundStudent.id) ||
+          (result.last_synced_at && schedule.academic_synced_at !== result.last_synced_at)
+        )) {
+          await this.load(result.schedule_id, true, true)
+        }
+      }
+      return
+    }
     if (!task || task.id !== pending) {
       if (wx.getStorageSync('academic_pending_task_id') === pending) wx.removeStorageSync('academic_pending_task_id')
       this.updateSchoolSyncView()
@@ -1372,8 +1415,8 @@ Page({
       fail: () => {},
     })
   },
-  async load(preferredId, silent = false) {
-    if (this.loadPromise && (!preferredId || preferredId === this.loadPreferredId)) return this.loadPromise
+  async load(preferredId, silent = false, force = false) {
+    if (!force && this.loadPromise && (!preferredId || preferredId === this.loadPreferredId)) return this.loadPromise
     const generation = (this.loadGeneration || 0) + 1
     this.loadGeneration = generation
     this.loadPreferredId = preferredId
@@ -1402,7 +1445,7 @@ Page({
         const savedAt = wx.getStorageSync('schedules_cache_at')
         this.setData({ cacheNotice: '离线课表 · ' + (savedAt ? '最近更新于 ' + new Date(savedAt).toLocaleString() : '缓存时间未知') })
       } else {
-        if (!silent) this.setData({ loading: false })
+        this.setData({ loading: false })
         this.toast(error.message)
       }
       return false
@@ -1433,7 +1476,8 @@ Page({
       scheduleActive: schedule ? isScheduleActiveToday(schedule) : false,
       loading: false,
     })
-    const preserveWeek = previous && schedule && previous.id === schedule.id && previous.start_date === schedule.start_date && sameDay
+    const sameStudent = ((previous && previous.academic_student_id) || null) === ((schedule && schedule.academic_student_id) || null)
+    const preserveWeek = previous && schedule && previous.id === schedule.id && previous.start_date === schedule.start_date && sameDay && sameStudent
     this.applyWeek(preserveWeek ? previousWeek : termWeek(schedule))
   },
   // 页面主体是 scroll-view，页面级下拉刷新不会触发，这里用 scroll-view 自带 refresher
@@ -1445,7 +1489,7 @@ Page({
         if (this.data.otherSyncActive) { this._otherSyncPolls = 0; await this.loadOtherSyncStatus() }
         else await this.refreshOther()
       }
-      else await this.load(this.data.schedule && this.data.schedule.id, true)
+      else await this.load(this.data.schedule && this.data.schedule.id, true, true)
     }
     finally { this.setData({ refreshing: false }) }
   },
@@ -1627,7 +1671,7 @@ Page({
     this.setData({ semesterSaving: true })
     try {
       await app.request(`/api/schedules/${this.data.schedule.id}`, { method: 'PUT', data: form })
-      this.setData({ semesterOpen: false }); await this.load(this.data.schedule.id); this.toast('学期设置已保存')
+      this.setData({ semesterOpen: false }); await this.load(this.data.schedule.id, false, true); this.toast('学期设置已保存')
     } catch (error) { this.toast(error.message) }
     finally { this.setData({ semesterSaving: false }) }
   },
@@ -1858,7 +1902,7 @@ Page({
       }
       if (result.imported) {
         this.setData({ importOpen: false, importFile: null });
-        if (await this.load(result.schedule_id) === false) {
+        if (await this.load(result.schedule_id, false, true) === false) {
           this.setData({ notice: '导入已完成，但课表刷新失败，请稍后刷新确认' });
           return;
         }

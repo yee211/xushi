@@ -110,8 +110,9 @@ Page({
     this.setData({ busy: true, error: '' })
     try {
       const data = await app.request('/api/academic/binding', { method: 'PUT', data: { student_id: this.data.selected.id } })
+      wx.setStorageSync('bound_student', data.student)
+      wx.removeStorageSync('bound_student_sync')
       if (!this.closed) {
-        wx.setStorageSync('bound_student', data.student)
         this.setData({ bound: data.student, selected: data.student, lastSyncedText: '尚未同步' })
         const defaultTerm = data.student.default_term
         this.setData({ terms: defaultTerm ? [defaultTerm] : [], termIndex: 0 })
@@ -144,37 +145,43 @@ Page({
     finally { if (!this.closed && !this.data.syncStatus) this.setData({ busy: false }) }
   },
   async followTask(task) {
-    if (this.closed) return
-    const revision = this.pollRevision = (this.pollRevision || 0) + 1
     clearTimeout(this.pollTimer)
-    this.pendingTask = task
-    if (this.hidden) return
     if (task.state === 'succeeded') {
-      this.pendingTask = null
-      this.pollFailures = 0
       if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
       const result = task.result
-      this.setData({ syncStatus: '', busy: false })
-      if (!this.closed) {
-        wx.setStorageSync('active_schedule_id', result.schedule_id)
-        this.setData({ lastSyncedText: new Date(result.last_synced_at).toLocaleString() })
-        const pages = getCurrentPages()
-        const previous = pages[pages.length - 2]
-        if (previous && typeof previous.load === 'function') await previous.load(result.schedule_id)
-        if (result.warnings && result.warnings.length) {
-          wx.showModal({ title: '同步完成', content: '课表已同步。\n' + result.warnings.join('；'), showCancel: false, confirmText: '我知道了' })
-        } else wx.showToast({ title: result.unchanged ? '课表已是最新' : '已同步到我的课表', icon: 'success' })
-      }
+      wx.setStorageSync('active_schedule_id', result.schedule_id)
+      wx.setStorageSync('bound_student_sync', {
+        last_synced_at: result.last_synced_at || null,
+        last_synced_term: result.term || null,
+      })
+      const pages = getCurrentPages()
+      const previous = pages[pages.length - 2]
+      if (previous && typeof previous.load === 'function') await previous.load(result.schedule_id, false, true)
+      if (this.closed) return
+      this.pollRevision = (this.pollRevision || 0) + 1
+      this.pendingTask = null
+      this.pollFailures = 0
+      this.setData({ syncStatus: '', busy: false, lastSyncedText: new Date(result.last_synced_at).toLocaleString() })
+      if (this.hidden) return
+      if (result.warnings && result.warnings.length) {
+        wx.showModal({ title: '同步完成', content: '课表已同步。\n' + result.warnings.join('；'), showCancel: false, confirmText: '我知道了' })
+      } else wx.showToast({ title: result.unchanged ? '课表已是最新' : '已同步到我的课表', icon: 'success' })
       return
     }
     if (task.state === 'failed') {
+      if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
+      if (this.closed) return
+      this.pollRevision = (this.pollRevision || 0) + 1
       this.pendingTask = null
       this.pollFailures = 0
-      if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
       this.setData({ busy: false, syncStatus: '', error: task.error || '同步失败，原课表已保留' })
       return
     }
     wx.setStorageSync('academic_pending_task_id', task.id)
+    if (this.closed) return
+    const revision = this.pollRevision = (this.pollRevision || 0) + 1
+    this.pendingTask = task
+    if (this.hidden) return
     this.setData({ busy: true, syncStatus: task.state === 'running' ? (task.phase === 'writing' ? '正在备份并保存课表…' : '正在从学校读取课表…') : (task.phase === 'retrying' ? '学校暂未响应，等待自动重试…' : '已加入同步队列，等待处理…') })
     this.pollTimer = setTimeout(async () => {
       if (this.closed || this.hidden || revision !== this.pollRevision) return
@@ -219,7 +226,7 @@ Page({
             this.setData({ lastSyncedText: '已恢复同步前课表' })
             const pages = getCurrentPages()
             const previous = pages[pages.length - 2]
-            if (previous && typeof previous.load === 'function') await previous.load(result.schedule_id)
+            if (previous && typeof previous.load === 'function') await previous.load(result.schedule_id, false, true)
             wx.showToast({ title: '已恢复课表和调课', icon: 'success' })
           } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
           finally { if (!this.closed) this.setData({ busy: false }) }
@@ -236,6 +243,7 @@ Page({
       try {
         await app.request('/api/academic/binding', { method: 'DELETE' })
         wx.removeStorageSync('bound_student')
+        wx.removeStorageSync('bound_student_sync')
         if (!this.closed) this.setData({ bound: null, selected: null, students: [], terms: [], searched: false })
         wx.removeStorageSync('academic_pending_task_id')
       } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
