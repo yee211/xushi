@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>序时 · 管理后台</title>
-  <link rel="stylesheet" href="/admin/static/admin.css?v=20261011_01">
+  <link rel="stylesheet" href="/admin/static/admin.css?v=20261203_01">
 </head>
 <body>
   <div class="ambient"><i></i><i></i><i></i></div>
@@ -32,10 +32,9 @@
       <nav aria-label="后台功能">
         <p class="nav-label">管理模块</p>
         <button class="nav active" data-module="workspace">工作台</button>
-        <button class="nav" data-module="users">用户管理</button>
+        <button class="nav" data-module="users">用户与反馈</button>
         <button class="nav" data-module="academic">教务管理</button>
-        <button class="nav" data-module="ai">AI 管理</button>
-        <button class="nav" data-module="system">系统管理</button>
+        <button class="nav" data-module="system">系统设置</button>
       </nav>
       <button id="logout" class="logout">退出登录</button>
     </aside>
@@ -43,7 +42,7 @@
     <main class="content">
       <header>
         <div>
-          <p class="eyebrow">序时 / 管理工作台</p>
+          <p id="pageEyebrow" class="eyebrow">序时 / 工作台</p>
           <h1 id="pageTitle">运行概览</h1>
           <p id="pageDescription" class="meta"></p>
         </div>
@@ -53,9 +52,11 @@
 
       <div id="pageError" class="page-error hidden" role="alert"><span id="pageErrorText"></span><button id="retryPage" class="ghost" type="button">重试</button></div>
       <section id="academicSyncPage" class="page hidden"></section>
-      <section id="academicPage" class="page hidden"></section>
+      <section id="academicPage" class="page hidden">
+        <div id="academicConnectionHost"></div>
+        <div id="academicDirectoryHost" class="mt-16"></div>
+      </section>
       <section id="overviewPage" class="page"></section>
-      <section id="directoryPage" class="page hidden"></section>
 
       <section id="usersPage" class="page hidden">
         <form id="userSearchForm" class="glass toolbar users-toolbar" onsubmit="event.preventDefault()">
@@ -63,7 +64,6 @@
           <label class="checkbox-row" style="white-space:nowrap;"><input id="showUnbound" type="checkbox"> 显示未绑定</label>
           <button id="btnSearchUser" type="submit" class="save">搜索</button>
           <button id="btnResetUser" type="button" class="ghost">重置</button>
-          <button id="btnCleanupUsers" type="button" class="ghost danger-text">清理未绑定</button>
         </form>
         <div id="usersList" class="table-shell"></div>
         <div id="usersPagination" class="pagination-bar"></div>
@@ -91,8 +91,6 @@
         <div id="feedbackList" class="table-shell"></div>
       </section>
 
-      <section id="trafficPage" class="page hidden"></section>
-
       <section id="llmPage" class="page hidden">
         <div id="llmConfigList" class="llm-grid"></div>
       </section>
@@ -101,15 +99,20 @@
         <div class="grid-2">
           <div class="glass panel">
             <div class="panel-header-row">
-              <h2>Redis 缓存运行指标</h2>
+              <h2>Redis 缓存服务</h2>
               <span id="redisStatusTag" class="tag">检测中</span>
             </div>
             <div class="metric-row"><span>服务状态</span><b id="redisConnected">-</b></div>
-            <div class="metric-row"><span>Redis 版本</span><b id="redisVersion">-</b></div>
-            <div class="metric-row"><span>内存占用</span><b id="redisMemory">-</b></div>
-            <div class="metric-row"><span>活跃客户端数</span><b id="redisClients">-</b></div>
-            <div class="metric-row"><span>键总数 (Total Keys)</span><b id="redisTotalKeys">-</b></div>
-            <div class="metric-row"><span>连续运行天数</span><b id="redisUptime">-</b></div>
+            <details class="inline-details">
+              <summary class="advanced-summary">查看 Redis 详细指标</summary>
+              <div class="advanced-content">
+                <div class="metric-row"><span>Redis 版本</span><b id="redisVersion">-</b></div>
+                <div class="metric-row"><span>内存占用</span><b id="redisMemory">-</b></div>
+                <div class="metric-row"><span>活跃客户端数</span><b id="redisClients">-</b></div>
+                <div class="metric-row"><span>键总数 (Total Keys)</span><b id="redisTotalKeys">-</b></div>
+                <div class="metric-row"><span>连续运行天数</span><b id="redisUptime">-</b></div>
+              </div>
+            </details>
           </div>
           <div class="glass panel">
             <h2>通道与服务状态</h2>
@@ -117,28 +120,7 @@
             <div id="botsList" style="margin-top:10px;"></div>
           </div>
         </div>
-        <div class="grid-2 mt-16">
-          <div class="glass panel">
-            <h2>限流快速解封 (Rate Limit Unban)</h2>
-            <p class="meta mb-14">立即清除指定 IP、用户 ID 或特定限流 Key，恢复请求配额。支持输入 IP（如 <code>192.168.1.1</code>）或全量通配符 <code>*</code>。</p>
-            <div class="action-input-row">
-              <input id="ratelimitKeyInput" placeholder="输入 IP 或限流 Key，例如 127.0.0.1 或 *">
-              <button id="ratelimitSubmitBtn" type="button" class="save">立即解封</button>
-            </div>
-          </div>
-          <div class="glass panel">
-            <h2>吊销用户会话</h2>
-            <p class="meta mb-14">吊销指定用户的小程序登录会话及此前签发的网页/Android 令牌。用户需要重新登录。</p>
-            <div class="action-input-row">
-              <input id="sessionUserIdInput" type="number" placeholder="输入目标用户 ID，例如 10001">
-              <button id="sessionSubmitBtn" type="button" class="ghost danger-text">清除会话</button>
-            </div>
-          </div>
-        </div>
-        <details class="glass panel mt-16">
-          <summary style="cursor:pointer;"><h2 style="display:inline;">最近管理操作</h2> <small class="meta">最近 30 条后台操作审计记录</small></summary>
-          <div id="auditList" style="margin-top:10px;"></div>
-        </details>
+        <div id="trafficSection" class="mt-16"></div>
       </section>
 
       <section id="adminsPage" class="page hidden">
@@ -147,6 +129,31 @@
           <button id="openAddAdmin" type="button" class="save">+ 添加管理员</button>
         </div>
         <div id="adminsList" class="admins-grid"></div>
+      </section>
+
+      <section id="maintenancePage" class="page hidden">
+        <div class="glass panel">
+          <div class="panel-header-row">
+            <h2>清理未绑定用户</h2>
+            <span class="tag closed">已启用定时自动清理</span>
+          </div>
+          <p class="meta mb-14">系统会定期清理超过保留期未活跃且无任何绑定、课表或反馈的微信静默登录用户。如需立即释放空间，可手动触发一次。</p>
+          <button id="btnCleanupUsers" type="button" class="ghost danger-text">立即清理未绑定用户</button>
+        </div>
+        <details class="glass panel mt-16">
+          <summary class="advanced-summary">排障工具：限流快速解封 (Rate Limit Unban)</summary>
+          <div class="advanced-content">
+            <p class="meta mb-14">立即清除指定 IP、用户 ID 或特定限流 Key，恢复请求配额。支持输入 IP（如 <code>192.168.1.1</code>）或全量通配符 <code>*</code>。</p>
+            <div class="action-input-row">
+              <input id="ratelimitKeyInput" placeholder="输入 IP 或限流 Key，例如 127.0.0.1 或 *">
+              <button id="ratelimitSubmitBtn" type="button" class="save">立即解封</button>
+            </div>
+          </div>
+        </details>
+        <details class="glass panel mt-16">
+          <summary class="advanced-summary">最近管理操作 <small class="meta">最近 30 条后台操作审计记录</small></summary>
+          <div id="auditList" class="advanced-content"></div>
+        </details>
       </section>
     </main>
   </div>
@@ -195,6 +202,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/admin/static/admin.js?v=20261126_06" defer></script>
+  <script src="/admin/static/admin.js?v=20261203_01" defer></script>
 </body>
 </html>

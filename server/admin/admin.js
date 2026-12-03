@@ -5,12 +5,23 @@ const weekdays = ['', '周一', '周二', '周三', '周四', '周五', '周六'
 const esc = value => String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]))
 const timeText = value => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '-'
 const modules = {
-  workspace: { title: '工作台', description: '关注系统运行情况与用户反馈', tabs: [['overview', '运行概览']] },
-  users: { title: '用户管理', description: '查找用户、检查课表并跟进反馈', tabs: [['users', '用户列表'], ['feedback', '用户反馈']] },
-  academic: { title: '教务管理', description: '维护学校连接、学生目录与课表同步', tabs: [['academic', '学校连接'], ['directory', '学生目录'], ['academicSync', '课表同步']] },
-  ai: { title: 'AI 管理', description: '配置各业务场景的模型与接口', tabs: [['llm', '模型配置']] },
-  system: { title: '系统管理', description: '检查服务与流量，管理运维操作和后台账号', tabs: [['system', '服务与缓存'], ['traffic', '流量与错误'], ['admins', '管理员账号']] }
+  workspace: { title: '工作台', description: '关注核心运行指标、待处理反馈与异常提醒', tabs: [['overview', '运行概览']] },
+  users: { title: '用户与反馈', description: '检索用户、查看课表详情并跟进反馈', tabs: [['users', '用户列表'], ['feedback', '用户反馈']] },
+  academic: { title: '教务管理', description: '维护学校登录会话、学生目录与课表同步任务', tabs: [['academic', '学校连接与目录'], ['academicSync', '课表同步']] },
+  system: { title: '系统设置', description: '配置模型参数、监控服务状态、管理后台账号与高级维护', tabs: [['llm', '模型配置'], ['system', '服务监控'], ['admins', '管理员'], ['maintenance', '高级维护']] }
 }
+const pageMeta = {
+  overview: { title: '运行概览', description: '核心指标、待处理反馈与学校同步异常提醒' },
+  users: { title: '用户列表', description: '搜索用户账号、查看三方绑定与课表明细' },
+  feedback: { title: '用户反馈', description: '筛选并处理用户提交的问题反馈与备注' },
+  academic: { title: '学校连接与目录', description: '维护学校登录会话、掉线邮件通知与学生目录' },
+  academicSync: { title: '课表同步', description: '查看全校自动/手动同步队列状态与失败记录' },
+  llm: { title: '模型配置', description: '配置导入、视觉识别、助手与润色四组大模型接口' },
+  system: { title: '服务监控', description: '检查 Redis、外部渠道状态及 24 小时接口流量' },
+  admins: { title: '管理员', description: '管理系统管理员账号与角色权限' },
+  maintenance: { title: '高级维护', description: '执行低频清理、限流解封与查看后台操作审计' }
+}
+const legacyPageAliases = { directory: 'academic', traffic: 'system' }
 const pageModule = page => Object.keys(modules).find(key => modules[key].tabs.some(tab => tab[0] === page))
 function saveLocation() {
   const params = new URLSearchParams({ page: state.page })
@@ -32,7 +43,9 @@ function restoreLocation() {
   $('feedbackSearch').value = params.get('search') || ''
   $('feedbackStatus').value = params.get('status') || ''
   $('feedbackCategory').value = params.get('category') || ''
-  switchPage(pageModule(params.get('page')) ? params.get('page') : 'overview')
+  const requested = params.get('page')
+  const normalized = legacyPageAliases[requested] || requested
+  switchPage(pageModule(normalized) ? normalized : 'overview')
 }
 
 let toastTimer
@@ -49,9 +62,25 @@ async function api(path, options = {}) {
 function stat(label, value, suffix = '') { return `<div class="glass stat"><small>${label}</small><strong>${esc(value)}${suffix}</strong></div>` }
 async function loadOverview() {
   $('overviewPage').innerHTML = '<div class="empty">正在读取运行数据…</div>'
-  const data = await api('/overview'); const t = data.totals, m = data.traffic
+  const [data, login, sync] = await Promise.all([
+    api('/overview'),
+    api('/academic/login/status').catch(() => null),
+    api('/academic/sync/status').catch(() => null)
+  ])
+  const t = data.totals, m = data.traffic
+  const alerts = []
+  if (Number(t.open_feedback) > 0) {
+    alerts.push(`<div class="overview-alert-item"><span>当前有 ${esc(t.open_feedback)} 条待处理用户反馈</span><button type="button" class="ghost" onclick="switchPage('feedback')">去处理</button></div>`)
+  }
+  if (login && ['needs_login', 'error'].includes(login.state)) {
+    alerts.push(`<div class="overview-alert-item bad"><span>学校教务连接异常（${login.state === 'needs_login' ? '需要重新登录' : '维护异常'}）</span><button type="button" class="ghost" onclick="switchPage('academic')">去恢复</button></div>`)
+  }
+  if (sync && Number(sync.counts?.failed) > 0) {
+    alerts.push(`<div class="overview-alert-item"><span>近 30 天有 ${esc(sync.counts.failed)} 次课表同步失败</span><button type="button" class="ghost" onclick="switchPage('academicSync')">查看任务</button></div>`)
+  }
+  const alertsHtml = alerts.length ? `<div class="overview-alerts">${alerts.join('')}</div>` : ''
   const hiddenNote = t.unbound_users > 0 ? `<div class="meta" style="margin-top:6px;">另有 ${t.unbound_users} 位仅微信静默登录的用户未计入（未绑定任何身份）</div>` : ''
-  $('overviewPage').innerHTML = `<div class="stats">${stat('绑定用户',t.users)}${stat('24h 活跃',t.active_users)}${stat('课表总数',t.schedules)}${stat('待处理反馈',t.open_feedback)}</div>${hiddenNote}<div class="grid-2"><div class="glass panel"><h2>最近 24 小时</h2><div class="metric-row"><span>API 请求</span><b>${m.requests}</b></div><div class="metric-row"><span>错误率</span><b class="${Number(m.error_rate)>1?'bad':'good'}">${m.error_rate}%</b></div><div class="metric-row"><span>平均响应</span><b>${m.avg_ms} ms</b></div><div class="metric-row"><span>P95 响应</span><b>${m.p95_ms} ms</b></div></div><div class="glass panel"><h2>服务概况</h2><div class="metric-row"><span>助手绑定</span><b>${t.agent_bindings}</b></div><div class="metric-row"><span>待处理</span><b>${data.feedback.pending||0}</b></div><div class="metric-row"><span>处理中</span><b>${data.feedback.processing||0}</b></div><div class="metric-row"><span>已解决</span><b>${data.feedback.resolved||0}</b></div></div></div>`
+  $('overviewPage').innerHTML = `${alertsHtml}<div class="stats">${stat('绑定用户',t.users)}${stat('24h 活跃',t.active_users)}${stat('课表总数',t.schedules)}${stat('待处理反馈',t.open_feedback)}</div>${hiddenNote}<div class="grid-2"><div class="glass panel"><h2>最近 24 小时</h2><div class="metric-row"><span>API 请求</span><b>${m.requests}</b></div><div class="metric-row"><span>错误率</span><b class="${Number(m.error_rate)>1?'bad':'good'}">${m.error_rate}%</b></div><div class="metric-row"><span>平均响应</span><b>${m.avg_ms} ms</b></div><div class="metric-row"><span>P95 响应</span><b>${m.p95_ms} ms</b></div></div><div class="glass panel"><h2>服务概况</h2><div class="metric-row"><span>助手绑定</span><b>${t.agent_bindings}</b></div><div class="metric-row"><span>待处理</span><b>${data.feedback.pending||0}</b></div><div class="metric-row"><span>处理中</span><b>${data.feedback.processing||0}</b></div><div class="metric-row"><span>已解决</span><b>${data.feedback.resolved||0}</b></div></div></div>`
 }
 
 async function loadFeedback() {
@@ -72,7 +101,9 @@ async function saveFeedback(id) {
 }
 
 async function loadTraffic() {
-  $('trafficPage').innerHTML = '<div class="empty">正在汇总流量…</div>'
+  const target = $('trafficSection')
+  if (!target) return
+  target.innerHTML = '<div class="empty">正在汇总流量…</div>'
   const [data, agent] = await Promise.all([
     api('/traffic?hours=24'),
     api('/agent-stats?hours=24').catch(() => null)
@@ -96,7 +127,7 @@ async function loadTraffic() {
       <div class="metric-row"><span>Token 消耗</span><b>输入 ${t.prompt_tokens} · 输出 ${t.completion_tokens}（前缀缓存命中 ${cacheHit}）</b></div>
       <div class="path-row"><span>${outcomeTags || '-'}</span></div></div>`
   }
-  $('trafficPage').innerHTML = `<div class="glass panel"><h2>24 小时请求趋势 <small class="meta">蓝色为请求，红色为错误占比</small></h2><div class="bars">${bars||'<div class="empty">暂无请求数据</div>'}</div></div>${agentPanel}<div class="grid-2"><div class="glass panel"><h2>访问最多的接口</h2>${paths}</div><div class="glass panel"><h2>最近错误</h2>${errors}</div></div>`
+  target.innerHTML = `<div class="glass panel"><h2>24 小时请求趋势 <small class="meta">蓝色为请求，红色为错误占比</small></h2><div class="bars">${bars||'<div class="empty">暂无请求数据</div>'}</div></div>${agentPanel}<div class="grid-2"><div class="glass panel"><h2>访问最多的接口</h2>${paths}</div><div class="glass panel"><h2>最近错误</h2>${errors}</div></div>`
 }
 
 async function loadLlm() {
@@ -130,18 +161,23 @@ async function loadLlm() {
           <input name="api_key" type="password" placeholder="${keyPlaceholder}" autocomplete="off">
         </label>
         ${isDb && item.api_key_configured ? `<label class="checkbox-row"><input type="checkbox" name="clear_api_key"> <span>清除自定义 Key（恢复默认）</span></label>` : ''}
-        <div class="form-grid-3">
-          <label>超时时间 (秒)
-            <input name="timeout_seconds" type="number" step="1" min="2" max="120" value="${esc(item.timeout_seconds)}">
-          </label>
-          <label>最大 Token (Max Tokens)
-            <input name="max_tokens" type="number" step="10" min="50" max="16000" value="${esc(item.max_tokens)}">
-          </label>
-          <label class="checkbox-label">
-            <span>启用思考模型 (Thinking)</span>
-            <input name="enable_thinking" type="checkbox" ${item.enable_thinking ? 'checked' : ''}>
-          </label>
-        </div>
+        <details class="llm-advanced">
+          <summary class="advanced-summary">高级参数（超时 ${esc(item.timeout_seconds)}s · 上限 ${esc(item.max_tokens)} Token${item.enable_thinking ? ' · 思考已开' : ''}）</summary>
+          <div class="advanced-content">
+            <div class="form-grid-3">
+              <label>超时时间 (秒)
+                <input name="timeout_seconds" type="number" step="1" min="2" max="120" value="${esc(item.timeout_seconds)}">
+              </label>
+              <label>最大 Token (Max Tokens)
+                <input name="max_tokens" type="number" step="10" min="50" max="16000" value="${esc(item.max_tokens)}">
+              </label>
+              <label class="checkbox-label">
+                <span>启用思考模型 (Thinking)</span>
+                <input name="enable_thinking" type="checkbox" ${item.enable_thinking ? 'checked' : ''}>
+              </label>
+            </div>
+          </div>
+        </details>
         <div class="llm-test-result" id="testResult_${esc(item.scope)}"></div>
         <div class="llm-actions">
           <button type="button" class="ghost btn-test" onclick="testLlm('${esc(item.scope)}')">测试连接</button>
@@ -359,7 +395,6 @@ async function openUserDetail(userId) {
       <p class="eyebrow">USER PROFILE · UID ${u.id}</p>
       <div class="dialog-title-row">
         <h2>${esc(displayName)}</h2>
-        ${hasWechat ? `<button type="button" class="danger-btn" onclick="unbindWechat(${u.id})">解绑微信 (解除账号锁定)</button>` : ''}
       </div>
       <div class="metric-row"><span>用户 ID</span><b>${u.id}</b></div>
       <div class="metric-row"><span>用户名</span><b>${esc(u.username || '未设置')}</b></div>
@@ -377,9 +412,43 @@ async function openUserDetail(userId) {
 
       <h3 class="dialog-section-title">用户课表数据 (${schedules.length})</h3>
       ${schedCards}
+
+      <details class="more-actions-panel">
+        <summary class="advanced-summary">更多操作（会话与绑定维护）</summary>
+        <div class="advanced-content more-actions-list">
+          <div class="more-action-row">
+            <div>
+              <b>吊销用户会话</b>
+              <small class="meta">清除该用户全部小程序会话及此前签发的网页/Android 令牌，操作后需重新登录。</small>
+            </div>
+            <button type="button" class="ghost danger-text" onclick="revokeUserSession(${u.id})">吊销会话</button>
+          </div>
+          ${hasWechat ? `
+          <div class="more-action-row">
+            <div>
+              <b>解绑微信关联</b>
+              <small class="meta">解除 UID ${u.id} 的微信 OpenID 绑定，原微信登录会话将立即失效。</small>
+            </div>
+            <button type="button" class="danger-btn" onclick="unbindWechat(${u.id})">解绑微信</button>
+          </div>` : ''}
+        </div>
+      </details>
     `
   } catch (error) {
     $('userDetailContent').innerHTML = `<div class="empty bad">读取用户详情失败: ${esc(error.message)}</div>`
+  }
+}
+
+async function revokeUserSession(userId) {
+  if (!confirm(`确定吊销 UID: ${userId} 的全部登录会话吗？用户需要重新登录。`)) return
+  try {
+    const res = await api('/system/redis/clear-session', {
+      method: 'POST',
+      body: JSON.stringify({ user_id: Number(userId) })
+    })
+    toast(`已吊销 ${res.cleared_count} 个小程序会话及此前的网页令牌，用户需重新登录`)
+  } catch (error) {
+    toast(error.message)
   }
 }
 
@@ -467,11 +536,13 @@ async function loadSystemStatus() {
       </div>
     `).join('')
   }
+}
 
+async function loadMaintenance() {
   const auditActions = {
     'feedback.update': '更新反馈', 'llm_config.update': '修改模型配置', 'llm_config.reset': '重置模型配置',
     'admin.create': '创建管理员', 'admin.delete': '删除管理员', 'user.unbind_wechat': '解绑用户微信',
-    'ratelimit.clear': '清除限流', 'session_cache.clear': '吊销用户会话'
+    'ratelimit.clear': '清除限流', 'session_cache.clear': '吊销用户会话', 'users.cleanup_unbound': '清理未绑定用户'
   }
   try {
     const audits = await api('/audit?limit=30')
@@ -506,26 +577,6 @@ async function clearRateLimit() {
   }
 }
 
-async function clearUserSession() {
-  const input = $('sessionUserIdInput')
-  const userId = parseInt(input.value.trim(), 10)
-  if (!userId || userId <= 0) {
-    toast('请输入合法的用户 ID')
-    return
-  }
-  if (!confirm(`确定清除 UID: ${userId} 的全部登录会话吗？用户需要重新登录。`)) return
-  try {
-    const res = await api('/system/redis/clear-session', {
-      method: 'POST',
-      body: JSON.stringify({ user_id: userId })
-    })
-    toast(`已吊销 ${res.cleared_count} 个小程序会话及此前的网页令牌，用户需重新登录`)
-    input.value = ''
-  } catch (error) {
-    toast(error.message)
-  }
-}
-
 let pageLoadRevision = 0
 async function loadPage() {
   const revision = ++pageLoadRevision
@@ -535,15 +586,14 @@ async function loadPage() {
   $('refreshStatus').textContent = '正在读取数据'
   try {
     if (state.page === 'overview') await loadOverview()
-    else if (state.page === 'directory') await loadDirectory()
     else if (state.page === 'users') await loadUsers(state.usersPage)
     else if (state.page === 'feedback') await loadFeedback()
-    else if (state.page === 'traffic') await loadTraffic()
     else if (state.page === 'llm') await loadLlm()
-    else if (state.page === 'system') await loadSystemStatus()
-    else if (state.page === 'academic') await loadAcademicConnection()
+    else if (state.page === 'system') await Promise.all([loadSystemStatus(), loadTraffic()])
+    else if (state.page === 'academic') await Promise.all([loadAcademicConnection(), loadDirectory()])
     else if (state.page === 'academicSync') await loadAcademicSync()
     else if (state.page === 'admins') await loadAdmins()
+    else if (state.page === 'maintenance') await loadMaintenance()
   } catch (error) {
     if (revision === pageLoadRevision && state.token) {
       $('pageErrorText').textContent = '数据加载失败：' + error.message
@@ -568,26 +618,19 @@ function switchPage(page) {
   saveLocation()
   const moduleKey = pageModule(page)
   const module = modules[moduleKey]
+  const meta = pageMeta[page] || {}
   document.querySelectorAll('.nav').forEach(x => {
     x.classList.toggle('active', x.dataset.module === moduleKey)
     x.setAttribute('aria-current', x.dataset.module === moduleKey ? 'page' : 'false')
   })
-  $('moduleTabs').innerHTML = module.tabs.map(([key, title]) => `<button type="button" class="module-tab ${page === key ? 'active' : ''}" data-page="${key}" aria-current="${page === key ? 'page' : 'false'}">${title}</button>`).join('')
-  $('pageDescription').textContent = module.description
+  const tabsEl = $('moduleTabs')
+  tabsEl.classList.toggle('hidden', module.tabs.length <= 1)
+  tabsEl.innerHTML = module.tabs.map(([key, title]) => `<button type="button" class="module-tab ${page === key ? 'active' : ''}" data-page="${key}" aria-current="${page === key ? 'page' : 'false'}">${title}</button>`).join('')
+  if ($('pageEyebrow')) $('pageEyebrow').textContent = '序时 / ' + module.title
+  $('pageTitle').textContent = meta.title || module.tabs.find(tab => tab[0] === page)?.[1] || module.title
+  $('pageDescription').textContent = meta.description || module.description
   document.querySelectorAll('.page').forEach(x => x.classList.add('hidden'))
   $(`${page}Page`).classList.remove('hidden')
-  $('pageTitle').textContent = {
-    academic: '学校教务连接',
-    academicSync: '课表同步',
-    overview: '运行概览',
-    users: '用户列表',
-    feedback: '用户反馈',
-    traffic: '流量监控',
-    llm: '大模型配置',
-    system: '系统运维与缓存',
-    admins: '管理员管理'
-  }[page] || module.tabs.find(tab => tab[0] === page)[1]
-  $('pageTitle').textContent = module.title
   loadPage()
 }
 
@@ -683,7 +726,8 @@ if ($('btnCleanupUsers')) {
     try {
       const res = await api('/users/cleanup-unbound', { method: 'POST' })
       toast(`已清理 ${res.deleted_count} 位未绑定用户（保留期 ${res.retention_days} 天）`)
-      loadUsers(1)
+      if (state.page === 'users') loadUsers(1)
+      if (state.page === 'maintenance') loadMaintenance()
     } catch (error) { toast(error.message) }
   }
 }
@@ -699,8 +743,7 @@ $('btnResetUser').onclick = () => {
   loadUsers(1)
 }
 
-$('ratelimitSubmitBtn').onclick = clearRateLimit
-$('sessionSubmitBtn').onclick = clearUserSession
+if ($('ratelimitSubmitBtn')) $('ratelimitSubmitBtn').onclick = clearRateLimit
 
 // Defer startup until polling state below has been initialized.
 window.addEventListener('DOMContentLoaded', () => { if(state.token){$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');restoreLocation()} })
@@ -715,22 +758,24 @@ let directoryRevision = 0
 async function loadDirectory() {
   clearTimeout(directoryTimer)
   const revision = ++directoryRevision
-  $('directoryPage').innerHTML = '<div class="glass panel"><h2>学生目录同步</h2><p class="meta">完整名单用于本地身份搜索。刷新失败保留原名单；首次同步前使用学校实时搜索。</p><div id="directoryMetrics"></div><p id="directoryError" class="error" role="alert"></p><button id="directoryRefresh" class="save">刷新完整学生名单</button></div>'
+  const host = $('academicDirectoryHost')
+  if (!host) return
+  host.innerHTML = '<div class="glass panel"><h2>目录维护 · 学生目录</h2><p class="meta">完整名单用于本地身份搜索。刷新失败保留原名单；首次同步前使用学校实时搜索。</p><div id="directoryMetrics"></div><p id="directoryError" class="error" role="alert"></p><button id="directoryRefresh" class="save">刷新完整学生名单</button></div>'
   async function refreshDirectory() {
     const data = await api('/academic/directory/status')
-    if (state.page !== 'directory' || revision !== directoryRevision) return
+    if (state.page !== 'academic' || revision !== directoryRevision) return
     const labels = { idle: '尚未同步', queued: '等待同步', running: '正在同步', succeeded: '同步成功', failed: '同步失败' }
     $('directoryMetrics').innerHTML = `<div class="metric-row"><span>同步状态</span><b>${esc(labels[data.state] || data.state)}</b></div><div class="metric-row"><span>已保存学生</span><b>${esc(data.student_count)} 人</b></div><div class="metric-row"><span>班级进度</span><b>${esc(data.classes_done)} / ${esc(data.classes_total)}</b></div><div class="metric-row"><span>最近成功</span><b>${timeText(data.synced_at)}</b></div>`
     $('directoryError').textContent = data.error || ''
     const running = ['queued', 'running'].includes(data.state)
     $('directoryRefresh').disabled = running
-    if (running) directoryTimer = setTimeout(() => refreshDirectory().catch(error => { if (state.page === 'directory') $('directoryError').textContent = error.message }), 3000)
+    if (running) directoryTimer = setTimeout(() => refreshDirectory().catch(error => { if (state.page === 'academic') $('directoryError').textContent = error.message }), 3000)
   }
   $('directoryRefresh').onclick = async () => {
     $('directoryRefresh').disabled = true
     $('directoryError').textContent = ''
     try { await api('/academic/directory/refresh', { method: 'POST' }); await refreshDirectory() }
-    catch (error) { if (state.page === 'directory' && revision === directoryRevision) { $('directoryError').textContent = error.message; $('directoryRefresh').disabled = false } }
+    catch (error) { if (state.page === 'academic' && revision === directoryRevision) { $('directoryError').textContent = error.message; $('directoryRefresh').disabled = false } }
   }
   await refreshDirectory()
 }
@@ -745,13 +790,13 @@ async function loadAcademicConnection() {
   const schoolApi = (path, options = {}) => api(path, { ...options, signal: AbortSignal.timeout(15000) })
   academicLoginCleanup()
   clearTimeout(academicLoginTimer)
-  const target = $('academicPage')
+  const target = $('academicConnectionHost') || $('academicPage')
   target.innerHTML = '<div class="empty">正在检查教务连接…</div>'
   const [data, login, mail] = await Promise.all([
     api('/academic/connection', { signal: AbortSignal.timeout(3000) }).catch(() => ({ connected: false, grades: [], message: '学校连接检查暂未完成，可先发起登录', browser: { state: 'checking' } })),
     schoolApi('/academic/login/status'), schoolApi('/academic/mail')
   ])
-  if (state.page !== 'academic' || $('academicPage') !== target) return
+  if (state.page !== 'academic' || (($('academicConnectionHost') || $('academicPage')) !== target)) return
   const browser = data.browser || { state: 'not_started' }
   const labels = { checking: '学校连接检查暂未完成', connected: '浏览器会话可用', needs_login: '需要管理员重新登录', error: '浏览器检查失败', not_started: '会话维护进程未启动' }
   target.innerHTML = `<div class="glass panel academic-card">
@@ -846,7 +891,7 @@ async function loadAcademicConnection() {
   let refreshing = false
   let frameFetching = false
   let dragFrameTimer = null
-  const viewAlive = () => !disposed && state.page === 'academic' && $('academicPage') === target
+  const viewAlive = () => !disposed && state.page === 'academic' && (($('academicConnectionHost') || $('academicPage')) === target)
   function cancelGesture() {
     clearTimeout(dragFrameTimer)
     dragFrameTimer = null
@@ -1166,16 +1211,23 @@ async function loadAcademicSync() {
   target.innerHTML = `<div class="glass panel"><h2>课表同步</h2><p class="meta">每天北京时间 00:00 自动发起。主动同步会为全部已绑定账号刷新课表，已有任务的账号自动跳过。</p><p class="meta">同步成功后只留一份学校课表，覆盖导入内容和个人修改；失败保留原课表。</p><button id="startAllSchoolSync" class="save">立即同步全部已绑定账号</button><p id="allSchoolSyncMessage" role="status" class="meta"></p><p id="allSchoolSyncError" role="alert" class="error"></p></div><div id="allSchoolSyncStats"></div><div class="glass panel"><h2>最近 30 个任务</h2><div id="allSchoolSyncJobs"></div></div>`
   async function refreshSync() {
     if (state.page !== 'academicSync' || current !== academicSyncRevision) return
+    let nextDelay = 30000
     try {
       const data = await api('/academic/sync/status')
       if (state.page !== 'academicSync' || current !== academicSyncRevision) return
       const counts = data.counts || {}
-      $('allSchoolSyncStats').innerHTML = `<div class="stats">${stat('已绑定账号', data.bound_count)}${stat('排队', counts.queued || 0)}${stat('执行中', counts.running || 0)}${stat('成功（近 30 天）', counts.succeeded || 0)}${stat('失败（近 30 天）', counts.failed || 0)}</div><p class="meta">${esc(syncSummary(data))} 最近自动批次：${esc(data.last_daily_run?.run_date || '尚未生成')}</p>`
+      const active = (counts.queued || 0) > 0 || (counts.running || 0) > 0
+      nextDelay = active ? 3000 : 30000
+      const pollHint = active ? '有任务执行中，每 3 秒自动刷新' : '当前空闲，每 30 秒自动刷新'
+      $('allSchoolSyncStats').innerHTML = `<div class="stats">${stat('已绑定账号', data.bound_count)}${stat('排队', counts.queued || 0)}${stat('执行中', counts.running || 0)}${stat('成功（近 30 天）', counts.succeeded || 0)}${stat('失败（近 30 天）', counts.failed || 0)}</div><p class="meta">${esc(syncSummary(data))} 最近自动批次：${esc(data.last_daily_run?.run_date || '尚未生成')} · ${pollHint}</p>`
       const states = { queued: '排队中', running: '同步中', succeeded: '成功', failed: '失败' }
       const sources = { daily: '零点自动', manual: '用户发起', admin: '后台主动' }
       $('allSchoolSyncJobs').innerHTML = (data.recent || []).length ? `<div class="table-shell"><table class="management-table"><thead><tr><th>状态</th><th>用户 / 学期</th><th>来源</th><th>尝试</th><th>最近更新</th><th>失败原因</th></tr></thead><tbody>${data.recent.map(job => `<tr><td><span class="tag ${job.state === 'failed' ? 'bad' : job.state === 'succeeded' ? 'good' : 'processing'}">${esc(states[job.state] || job.state)}</span></td><td>UID ${esc(job.user_id)}<small class="cell-secondary">${esc(job.term)}</small></td><td>${esc(sources[job.source] || job.source)}</td><td>${esc(job.attempts)} 次</td><td>${timeText(job.updated_at)}</td><td class="description-cell">${esc(job.error || '—')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">暂无同步任务</div>'
-    } catch (e) { if (current === academicSyncRevision && state.page === 'academicSync') $('allSchoolSyncError').textContent = e.message }
-    if (state.page === 'academicSync' && current === academicSyncRevision) academicSyncTimer = setTimeout(refreshSync, 3000)
+    } catch (e) {
+      nextDelay = 15000
+      if (current === academicSyncRevision && state.page === 'academicSync') $('allSchoolSyncError').textContent = e.message
+    }
+    if (state.page === 'academicSync' && current === academicSyncRevision) academicSyncTimer = setTimeout(refreshSync, nextDelay)
   }
   $('startAllSchoolSync').onclick = async () => {
     if (!confirm('将为全部已绑定账号同步学校课表，成功后覆盖学校课表中的导入内容和个人修改。确定继续吗？')) return

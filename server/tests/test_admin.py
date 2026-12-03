@@ -659,5 +659,31 @@ def test_admin_clear_user_sessions(monkeypatch):
     assert invalidated == ["hash_alice_session"]
 
 
+def test_admin_ui_streamlined_structure():
+    from pathlib import Path
+
+    admin_dir = Path(__file__).parents[1] / "admin"
+    html = (admin_dir / "index.html").read_text(encoding="utf-8")
+    js = (admin_dir / "admin.js").read_text(encoding="utf-8")
+
+    # 4 streamlined top-level modules; AI / directory standalone modules removed
+    for module in ("workspace", "users", "academic", "system"):
+        assert f'data-module="{module}"' in html
+    assert 'data-module="ai"' not in html
+    assert 'id="directoryPage"' not in html
+    assert 'id="sessionUserIdInput"' not in html
+
+    # Directory & traffic hosts exist inside merged pages, maintenance page houses cleanup/unban/audit
+    assert 'id="academicDirectoryHost"' in html
+    assert 'id="trafficSection"' in html
+    assert 'id="maintenancePage"' in html
+
+    # Sub-page title is not overwritten by module.title; adaptive polling delays are present
+    assert "$('pageTitle').textContent = module.title" not in js
+    assert "revokeUserSession(" in js
+    assert "nextDelay = active ? 3000 : 30000" in js
+
+
+
 
 
