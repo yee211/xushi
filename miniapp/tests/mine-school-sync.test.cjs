@@ -1,0 +1,201 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const vm = require('node:vm')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const source = fs.readFileSync(path.join(__dirname, '../pages/index/index.js'), 'utf8')
+
+function harness(request = async () => ({}), { confirm = true } = {}) {
+  let page, timerId = 0, intervalId = 0
+  const timers = new Map()
+  const intervals = new Map()
+  const storage = new Map()
+  const loads = []
+  const navigations = []
+  const navTitles = []
+  const toasts = []
+  const sandbox = {
+    getApp: () => ({ request }),
+    Page: value => { page = value },
+    setTimeout: callback => { const id = ++timerId; timers.set(id, callback); return id },
+    clearTimeout: id => timers.delete(id),
+    setInterval: callback => { const id = ++intervalId; intervals.set(id, callback); return id },
+    clearInterval: id => intervals.delete(id),
+    wx: {
+      getStorageSync: key => storage.get(key),
+      setStorageSync: (key, value) => storage.set(key, value),
+      removeStorageSync: key => storage.delete(key),
+      showToast: options => toasts.push(options),
+      showModal: options => options.success?.({ confirm }),
+      navigateTo: options => navigations.push(options.url),
+      setNavigationBarTitle: options => navTitles.push(options.title),
+      getWindowInfo: () => ({ windowHeight: 800 }),
+    },
+  }
+  vm.runInNewContext(source + '\nthis.relTime = relativeSyncTime; this.syncView = schoolSyncView', sandbox)
+  page.setData = values => Object.assign(page.data, values)
+  page.load = async id => loads.push(id)
+  page.modal = async () => ({ confirm })
+  return {
+    page,
+    relTime: sandbox.relTime,
+    syncView: sandbox.syncView,
+    storage,
+    loads,
+    navigations,
+    navTitles,
+    toasts,
+    hasTimers: () => timers.size > 0,
+    tick: async () => {
+      const pending = [...timers.entries()]
+      timers.clear()
+      for (const [, cb] of pending) await cb()
+    },
+  }
+}
+
+test('relativeSyncTime formats recent, same-day, yesterday, and invalid values', () => {
+  const { relTime } = harness()
+  const now = new Date(2026, 11, 3, 15, 0, 0)
+  assert.equal(relTime(new Date(now.getTime() - 30 * 1000).toISOString(), now), '刚刚')
+  assert.equal(relTime(new Date(now.getTime() - 5 * 60 * 1000).toISOString(), now), '5 分钟前')
+  assert.equal(relTime(new Date(now.getTime() - 3 * 3600 * 1000).toISOString(), now), '3 小时前')
+  assert.equal(relTime(new Date(2026, 11, 2, 21, 5, 0).toISOString(), now), '昨天 21:05')
+  assert.equal(relTime('', now), '')
+  assert.equal(relTime('not-a-date', now), '')
+})
+
+test('schoolSyncView returns expected state and text for every state', () => {
+  const { syncView } = harness()
+  const now = new Date(2026, 11, 3, 15, 0, 0)
+  const plain = value => JSON.parse(JSON.stringify(value))
+  assert.deepEqual(plain(syncView({ bound: false }, now)), {
+    schoolSyncing: false,
+    schoolSyncState: 'unbound',
+    schoolSyncText: '绑定学校教务，自动同步课表与学期',
+  })
+  assert.deepEqual(plain(syncView({ bound: true, syncing: true, phaseText: '正在从学校读取课表…' }, now)), {
+    schoolSyncing: true,
+    schoolSyncState: 'syncing',
+    schoolSyncText: '正在从学校读取课表…',
+  })
+  assert.deepEqual(plain(syncView({ bound: true, failed: true }, now)), {
+    schoolSyncing: false,
+    schoolSyncState: 'failed',
+    schoolSyncText: '上次同步失败 · 点「同步」重试',
+  })
+  assert.deepEqual(plain(syncView({ bound: true, lastSyncedAt: new Date(now.getTime() - 120 * 1000).toISOString() }, now)), {
+    schoolSyncing: false,
+    schoolSyncState: 'ok',
+    schoolSyncText: '已同步 · 2 分钟前',
+  })
+  assert.deepEqual(plain(syncView({ bound: true }, now)), {
+    schoolSyncing: false,
+    schoolSyncState: 'idle',
+    schoolSyncText: '尚未同步学校课表',
+  })
+})
+
+test('syncSchoolFromMine submits sync, polls to success, updates state and reloads timetable', async () => {
+  const calls = []
+  const syncedAt = new Date().toISOString()
+  const h = harness(async (url, opts) => {
+    calls.push({ url, opts })
+    if (url === '/api/academic/binding/sync/tasks') {
+      assert.equal(opts.method, 'POST')
+      assert.equal(opts.data.term, '2026-2027-1')
+      return { id: 'job-1', state: 'queued' }
+    }
+    assert.equal(url, '/api/academic/binding/sync/tasks/job-1')
+    return {
+      id: 'job-1',
+      state: 'succeeded',
+      result: { schedule_id: 42, last_synced_at: syncedAt },
+    }
+  })
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' } })
+
+  await h.page.syncSchoolFromMine()
+  assert.equal(h.page.data.schoolSyncing, true)
+  assert.equal(h.page.data.schoolSyncState, 'syncing')
+  assert.equal(h.storage.get('academic_pending_task_id'), 'job-1')
+
+  await h.tick()
+  assert.deepEqual(h.loads, [42])
+  assert.equal(h.storage.get('active_schedule_id'), 42)
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+  assert.equal(h.page.data.schoolSyncing, false)
+  assert.equal(h.page.data.schoolSyncState, 'ok')
+  assert.equal(h.storage.get('bound_student_sync').last_synced_at, syncedAt)
+  assert.equal(h.hasTimers(), false)
+  assert.equal(calls.length, 2)
+})
+
+test('syncSchoolFromMine does nothing when confirmation is cancelled', async () => {
+  const h = harness(async () => assert.fail('must not send request when cancelled'), { confirm: false })
+  h.page.setData({
+    boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' },
+    schoolSyncState: 'idle',
+    schoolSyncText: '尚未同步学校课表',
+  })
+
+  await h.page.syncSchoolFromMine()
+  assert.equal(h.page.data.schoolSyncing, false)
+  assert.equal(h.page.data.schoolSyncState, 'idle')
+  assert.equal(h.page.data.schoolSyncText, '尚未同步学校课表')
+  assert.equal(h.hasTimers(), false)
+})
+
+test('syncSchoolFromMine navigates to academic page when unbound', async () => {
+  const h = harness(async () => assert.fail('must not send request when unbound'))
+  h.page.setData({ boundStudent: null })
+
+  await h.page.syncSchoolFromMine()
+  assert.deepEqual(h.navigations, ['/pages/academic/academic'])
+})
+
+test('syncSchoolFromMine navigates to academic page when term is missing or invalid', async () => {
+  const h = harness(async () => assert.fail('must not send request without valid term'))
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃' } })
+
+  await h.page.syncSchoolFromMine()
+  assert.deepEqual(h.navigations, ['/pages/academic/academic'])
+})
+
+test('syncSchoolFromMine marks failed and clears pending on failed task', async () => {
+  const h = harness(async url => {
+    if (url === '/api/academic/binding/sync/tasks') return { id: 'job-fail', state: 'queued' }
+    return { id: 'job-fail', state: 'failed', error: '教务系统超时' }
+  })
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' } })
+
+  await h.page.syncSchoolFromMine()
+  assert.equal(h.storage.get('academic_pending_task_id'), 'job-fail')
+
+  await h.tick()
+  assert.equal(h.page.data.schoolSyncState, 'failed')
+  assert.equal(h.page.data.schoolSyncing, false)
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+})
+
+test('onHide stops polling so subsequent ticks make no requests', async () => {
+  const h = harness(async url => {
+    if (url === '/api/academic/binding/sync/tasks') return { id: 'job-hide', state: 'queued' }
+    assert.fail('must not poll after onHide')
+  })
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' } })
+
+  await h.page.syncSchoolFromMine()
+  h.page.onHide()
+  assert.equal(h.hasTimers(), false)
+  await h.tick()
+})
+
+test('switchTab to daily sets navigation title to 日程', () => {
+  const h = harness()
+  h.page.setData({ schedule: null, currentTab: 'home' })
+  h.page.switchTab({ currentTarget: { dataset: { tab: 'daily' } } })
+  assert.deepEqual(h.navTitles, ['日程'])
+  h.page.onUnload()
+})

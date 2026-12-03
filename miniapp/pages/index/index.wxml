@@ -146,32 +146,129 @@
   </view>
 </scroll-view>
 
+<!-- 日程：独立日期选择与每日课程列表 -->
+<scroll-view class="page-scroll {{currentTab === 'daily' ? '' : 'page-scroll-hidden'}}" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-default-style="{{nightMode ? 'white' : 'black'}}" refresher-background="transparent" refresher-triggered="{{refreshing}}" bindrefresherrefresh="onRefresh">
+  <view class="page-content daily-page-content">
+    <view class="daily-header card">
+      <view class="daily-heading-row">
+        <view class="daily-date-heading">
+          <view class="daily-title-row"><text class="daily-date-title">{{dailyDateTitle}}</text><text class="daily-weekday">{{dailyWeekday}}</text></view>
+          <text class="daily-subtitle">{{dailyYear}}年 · {{dailyTermLabel}}</text>
+        </view>
+        <view class="daily-today-button" wx:if="{{!dailyIsToday}}" hover-class="button-hover" bindtap="goDailyToday" aria-label="回到今天">回今天</view>
+        <text class="daily-today-label" wx:else bindtap="goDailyToday" aria-label="居中到今天">今天</text>
+      </view>
+      <text class="daily-schedule-name" wx:if="{{schedule}}">{{schedule.term || schedule.name}}</text>
+      <scroll-view class="daily-calendar-scroll" scroll-x enhanced show-scrollbar="{{false}}" scroll-with-animation scroll-into-view="{{dailyScrollIntoView}}">
+        <view class="daily-strip-track">
+          <view id="daily-day-{{item.key}}" class="daily-day {{item.selected ? 'selected' : ''}} {{item.isToday ? 'today' : ''}} {{item.monthLabel ? 'month-start' : ''}}" wx:for="{{dailyStripDays}}" wx:key="key" data-date="{{item.key}}" bindtap="selectDailyDate" hover-class="button-hover" aria-label="{{item.key}}{{item.isToday ? '，今天' : ''}}">
+            <text class="daily-day-name">{{item.monthLabel || item.name}}</text><text class="daily-day-number">{{item.date}}</text>
+            <view class="daily-course-dot {{item.hasCourses ? 'visible' : ''}}"></view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+    <view class="daily-body" bindtouchstart="onDailySwipeStart" bindtouchmove="onDailySwipeMove" bindtouchend="onDailySwipeEnd" bindtouchcancel="onDailySwipeCancel">
+    <view class="daily-body-inner {{dailySlideAnim}}" style="{{dailyBodyStyle}}">
+    <view wx:if="{{cacheNotice}}" class="loading-card card" bindtap="onRefresh"><text>{{cacheNotice}} · 点击重试</text></view>
+    <view class="loading-card card" wx:if="{{loading}}"><text>正在读取课程安排…</text></view>
+    <view class="empty card glass-card" wx:elif="{{!schedule}}">
+      <view class="empty-hero">
+        <view class="empty-icon-box"><view class="ui-icon ui-icon-lg ui-icon-calendar"></view></view>
+        <text class="empty-title">从这里开启你的日程</text>
+        <text class="empty-desc">绑定学校身份或导入课表，即可查看每日课程。</text>
+        <view class="empty-buttons-row"><button class="empty-button" hover-class="empty-button-hover" bindtap="openAcademicQuery">{{boundStudent ? '同步学校课表' : '绑定并同步课表'}}</button></view>
+        <button class="empty-import-link" hover-class="empty-button-hover" bindtap="chooseCenterImport">已有 Excel 文件？备用导入 ›</button>
+      </view>
+    </view>
+    <block wx:else>
+      <view class="daily-summary" wx:if="{{dailyCourses.length}}"><text>{{dailySummary}}</text><text class="daily-remaining" wx:if="{{dailyRemaining}}">{{dailyRemaining}}</text></view>
+      <view class="daily-live-banner card {{dailyLive.state}}" wx:if="{{dailyLive}}">
+        <view class="daily-live-row">
+          <view class="daily-live-badge {{dailyLive.state}}">
+            <view class="daily-live-dot" wx:if="{{dailyLive.state === 'now' || dailyLive.state === 'break' || dailyLive.state === 'imminent'}}"></view>
+            <text>{{dailyLive.badge}}</text>
+          </view>
+          <view class="daily-live-info">
+            <text class="daily-live-title">{{dailyLive.title}}</text>
+            <text class="daily-live-sub">{{dailyLive.sub}}</text>
+          </view>
+        </view>
+        <view class="daily-live-track" wx:if="{{dailyLive.state === 'now' || dailyLive.state === 'break'}}">
+          <view class="daily-live-fill" style="width:{{dailyLive.progress}}%"></view>
+        </view>
+      </view>
+      <view class="daily-empty-card card" wx:if="{{!dailyCourses.length}}">
+        <view class="daily-empty-badge"><view class="ui-icon daily-empty-icon"></view></view>
+        <text class="daily-empty-title">{{dailyEmptyTitle}}</text>
+        <text class="daily-empty-desc">{{dailyEmptyDescription}}</text>
+        <view class="daily-empty-actions">
+          <view class="daily-empty-btn primary" wx:if="{{!dailyIsToday}}" hover-class="button-hover" bindtap="goDailyToday">回到今天</view>
+          <view class="daily-empty-btn" hover-class="button-hover" data-tab="home" bindtap="switchTab">查看整周课表</view>
+        </view>
+      </view>
+      <view class="daily-list" wx:else>
+        <view class="daily-lesson {{item.status ? 'is-' + item.status : ''}} {{item.status === 'ended' ? 'ended' : ''}} {{item.isImminent ? 'is-imminent' : ''}}" wx:for="{{dailyCourses}}" wx:key="agendaKey">
+          <view class="daily-time"><text class="daily-start-time">{{item.startTime}}</text><text class="daily-end-time">{{item.endTime}}</text><view class="daily-time-node" wx:if="{{item.status === 'now' || item.status === 'break'}}"></view><view class="daily-time-line"></view></view>
+          <view class="daily-course {{item.status === 'now' ? 'is-now' : ''}} {{item.status === 'break' ? 'is-break' : ''}} {{item.isImminent ? 'is-imminent' : ''}}" style="{{item.jellyStyle}}" data-course="{{item}}" bindtap="openCourseDetail" hover-class="course-pressed">
+            <view class="daily-course-top"><text class="daily-section">{{item.sectionText}}</text><view class="daily-status {{item.status}} {{item.isImminent ? 'imminent' : ''}}" wx:if="{{item.statusText}}"><view class="daily-status-dot" wx:if="{{item.status === 'now' || item.status === 'break' || item.isImminent}}"></view><text>{{item.statusText}}</text></view></view>
+            <text class="daily-course-name">{{item.name}}</text>
+            <view class="daily-course-bottom">
+              <view class="daily-course-meta"><text class="daily-course-room">{{item.room || '教室待定'}}</text><text class="daily-course-sep">·</text><text class="daily-course-teacher">{{item.teacher || '教师待定'}}</text></view>
+              <text class="daily-adjusted" wx:if="{{item.adjusted}}">已调课</text>
+            </view>
+            <view class="daily-progress-row" wx:if="{{item.status === 'now' || item.status === 'break'}}">
+              <view class="daily-progress-track"><view class="daily-progress-fill {{item.status}}" style="width:{{item.progress}}%"></view></view>
+              <text class="daily-progress-hint">{{item.timeHint}}</text>
+            </view>
+            <text class="daily-next-hint" wx:elif="{{item.status === 'next' && item.timeHint}}">{{item.timeHint}}</text>
+          </view>
+        </view>
+      </view>
+    </block>
+    </view>
+    </view>
+  </view>
+</scroll-view>
+
 <!-- 我的（个人中心）页面内容：用户身份模块 + 极简核心服务列表 -->
 <scroll-view class="page-scroll mine-scroll {{currentTab === 'mine' ? '' : 'page-scroll-hidden'}}" scroll-y enhanced show-scrollbar="{{false}}">
   <view class="page-content mine-page-content">
 
     <!-- 用户身份模块：绑定学校身份显示姓名与班级，未绑定提示去绑定 -->
     <view class="mine-user-card card" hover-class="mine-user-card-hover" hover-stay-time="100" bindtap="openAcademicQuery">
-      <view class="mine-user-avatar-wrap">
-        <view class="mine-user-avatar {{boundStudent ? 'bound' : ''}}">
-          <text wx:if="{{boundStudent}}">{{boundStudent.name[0] || '学'}}</text>
-          <view wx:else class="ui-icon ui-icon-user"></view>
-        </view>
-      </view>
-      <view class="mine-user-info-col">
-        <view class="mine-user-name-row">
-          <text class="mine-user-display-name">{{boundStudent ? boundStudent.name : '未关联学校身份'}}</text>
-          <view class="user-status-chip {{boundStudent ? 'verified' : 'unverified'}}">
-            <text class="chip-dot"></text>
-            <text class="chip-text">{{boundStudent ? (boundStudent.class_name || '已认证') : '未绑定'}}</text>
+      <view class="mine-user-main">
+        <view class="mine-user-avatar-wrap">
+          <view class="mine-user-avatar {{boundStudent ? 'bound' : ''}}">
+            <text wx:if="{{boundStudent}}">{{boundStudent.name[0] || '学'}}</text>
+            <view wx:else class="ui-icon ui-icon-user"></view>
           </view>
         </view>
-        <text class="mine-user-sub-desc" wx:if="{{boundStudent}}">{{boundStudent.class_name ? boundStudent.class_name + ' · ' : ''}}已同步学校课表</text>
-        <text class="mine-user-sub-desc" wx:else>绑定学校教务，自动同步课表与学期</text>
+        <view class="mine-user-info-col">
+          <view class="mine-user-name-row">
+            <text class="mine-user-display-name">{{boundStudent ? boundStudent.name : '未关联学校身份'}}</text>
+            <view class="user-status-chip {{boundStudent ? 'verified' : 'unverified'}}">
+              <text class="chip-dot"></text>
+              <text class="chip-text">{{boundStudent ? (boundStudent.class_name || '已认证') : '未绑定'}}</text>
+            </view>
+          </view>
+        </view>
       </view>
-      <view class="mine-user-action-arrow">
-        <text class="action-arrow-text">{{boundStudent ? '管理' : '绑定'}}</text>
-        <text class="action-arrow-glyph">›</text>
+      <view class="mine-user-footer">
+        <view class="mine-sync-status {{schoolSyncState}}">
+          <view class="sync-status-dot"></view>
+          <text class="mine-sync-text">{{schoolSyncText}}</text>
+        </view>
+        <view class="mine-user-actions">
+          <view wx:if="{{boundStudent}}" class="mine-user-sync-btn {{schoolSyncing ? 'busy' : ''}}" hover-class="mine-user-sync-btn-hover" hover-stop-propagation="{{true}}" catchtap="syncSchoolFromMine" aria-label="同步学校课表">
+            <view class="ui-icon ui-icon-sm ui-icon-refresh {{schoolSyncing ? 'spinning' : ''}}"></view>
+            <text class="action-arrow-text">{{schoolSyncing ? '同步中…' : '同步'}}</text>
+          </view>
+          <view class="mine-user-action-arrow">
+            <text class="action-arrow-text">{{boundStudent ? '管理' : '绑定'}}</text>
+            <text class="action-arrow-glyph">›</text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -384,7 +481,7 @@
   </view>
 </view>
 
-<!-- 底部悬浮双 Tab 导航条：首页（课表）与我的 -->
+<!-- 底部悬浮导航：课表、日程与我的 -->
 <view class="action-dock tab-dock {{nightMode ? 'night' : ''}}" aria-label="底部导航">
   <view class="dock-sheen" aria-hidden="true"></view>
   <view class="dock-item tab-dock-item {{currentTab === 'home' ? 'active' : ''}}" hover-class="dock-item-hover" hover-stay-time="80" data-tab="home" bindtap="switchTab">
@@ -393,6 +490,13 @@
       <view class="tab-active-dot" wx:if="{{currentTab === 'home'}}"></view>
     </view>
     <text class="dock-label">课表</text>
+  </view>
+  <view class="dock-item tab-dock-item {{currentTab === 'daily' ? 'active' : ''}}" hover-class="dock-item-hover" hover-stay-time="80" data-tab="daily" bindtap="switchTab">
+    <view class="tab-icon-wrap">
+      <view class="ui-icon daily-dock-icon"></view>
+      <view class="tab-active-dot" wx:if="{{currentTab === 'daily'}}"></view>
+    </view>
+    <text class="dock-label">日程</text>
   </view>
   <view class="dock-item tab-dock-item {{currentTab === 'mine' ? 'active' : ''}}" hover-class="dock-item-hover" hover-stay-time="80" data-tab="mine" bindtap="switchTab">
     <view class="tab-icon-wrap">

@@ -1,0 +1,355 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const vm = require('node:vm')
+const fs = require('node:fs')
+const path = require('node:path')
+const source = fs.readFileSync(path.join(__dirname, '../pages/index/index.js'), 'utf8')
+
+function harness(request = async () => []) {
+  let page, timerId = 0
+  const timers = new Map()
+  const storage = new Map()
+  const sandbox = {
+    getApp: () => ({ request }), Page: value => { page = value },
+    setInterval: callback => { timers.set(++timerId, callback); return timerId },
+    clearInterval: id => timers.delete(id),
+    wx: {
+      getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, value),
+      removeStorageSync: key => storage.delete(key), setNavigationBarTitle: () => {},
+      getWindowInfo: () => ({ windowHeight: 800 }),
+    },
+  }
+  vm.runInNewContext(source + '\nthis.agenda = dailyAgenda; this.termState = dailyTermState', sandbox)
+  page.setData = value => Object.assign(page.data, value)
+  return { page, agenda: sandbox.agenda, termState: sandbox.termState, timers, storage }
+}
+const course = (overrides = {}) => ({ id: 1, name: '高等数学', teacher: '张老师', room: 'A301', weekday: 4, start_section: 1, end_section: 2, weeks: [13], ...overrides })
+const schedule = (courses = [], overrides = {}) => ({ id: 1, name: '秋季课表', start_date: '2026-09-07', end_date: '2027-01-24', courses, ...overrides })
+const at = time => new Date('2026-12-03T' + time + ':00')
+const event = dataset => ({ currentTarget: { dataset } })
+
+test('selected date determines teaching week and filters weekday and nonconsecutive weeks', () => {
+  const { agenda } = harness()
+  const data = schedule([course(), course({ id: 2, weekday: 3 }), course({ id: 3, weeks: [12, 14] })])
+  const result = agenda(data, '2026-12-03', at('08:30'))
+  assert.equal(result.dailyTermLabel, '第13教学周')
+  assert.equal(result.dailyWeekday, '星期四')
+  assert.equal(result.dailyDateTitle, '12月3日')
+  assert.equal(result.dailyCourses.length, 1)
+  assert.equal(result.dailyCourses[0].id, 1)
+  assert.equal(result.dailyWeekDays.find(day => day.key === '2026-12-02').hasCourses, true)
+  assert.equal(result.dailyWeekDays.find(day => day.selected).key, '2026-12-03')
+})
+
+test('adjacent lessons merge and daily color and detail keep the timetable convention', () => {
+  const { agenda, page } = harness()
+  const result = agenda(schedule([course({ end_section: 1 }), course({ id: 2, start_section: 2 })]), '2026-12-03', at('08:30'))
+  assert.equal(result.dailyCourses.length, 1)
+  assert.equal(result.dailyCourses[0].startTime, '08:20')
+  assert.equal(result.dailyCourses[0].endTime, '10:00')
+  page.setData({ schedule: schedule([course()]) })
+  page.applyWeek(13)
+  assert.equal(result.dailyCourses[0].displayColor, page.data.gridCourses[0].displayColor)
+  page.openCourseDetail(event({ course: result.dailyCourses[0] }))
+  assert.equal(page.data.selectedCourse.timeText, '08:20-10:00')
+})
+
+test('weekly adjustment moves the course to the actual day, room, and sections', () => {
+  const { agenda } = harness()
+  const data = schedule([course({ adjustments: [{ week: 13, weekday: 5, start_section: 3, end_section: 4, room: 'B205' }] })])
+  assert.equal(agenda(data, '2026-12-03', at('08:30')).dailyCourses.length, 0)
+  const result = agenda(data, '2026-12-04', at('08:30'))
+  assert.equal(result.dailyCourses.length, 1)
+  assert.equal(result.dailyCourses[0].room, 'B205')
+  assert.equal(result.dailyCourses[0].startTime, '10:20')
+  assert.equal(result.dailyCourses[0].adjusted, true)
+  assert.equal(result.dailyCourses[0].statusText, '')
+})
+
+test('today distinguishes current, break, next, ended, and future courses', () => {
+  const { agenda } = harness()
+  const data = schedule([course(), course({ id: 2, name: '英语', start_section: 3, end_section: 4 }), course({ id: 3, name: '物理', start_section: 5, end_section: 6 })])
+  let result = agenda(data, '2026-12-03', at('08:30'))
+  assert.equal(result.dailyCourses[0].statusText, '进行中')
+  assert.equal(result.dailyCourses[1].statusText, '下一节')
+  assert.equal(result.dailyCourses[2].statusText, '未开始')
+  assert.equal(result.dailyRemaining, '还剩3次')
+  result = agenda(data, '2026-12-03', at('09:10'))
+  assert.equal(result.dailyCourses[0].statusText, '课间休息')
+  result = agenda(data, '2026-12-03', at('10:00'))
+  assert.equal(result.dailyCourses[0].statusText, '已结束')
+  assert.equal(result.dailyRemaining, '还剩2次')
+  result = agenda(data, '2026-12-03', at('16:00'))
+  assert.equal(result.dailyRemaining, '今日课程已结束')
+})
+
+test('historical and future days never show current-time course statuses', () => {
+  const { agenda } = harness()
+  for (const date of ['2026-11-26', '2026-12-10']) {
+    const result = agenda(schedule([course({ weeks: [12, 14] })]), date, at('08:30'))
+    assert.equal(result.dailyCourses[0].statusText, '')
+    assert.equal(result.dailyRemaining, '')
+    assert.equal(result.dailyIsToday, false)
+  }
+})
+
+test('semester boundaries preserve partial weeks and never show phantom classes outside the term', () => {
+  const { agenda } = harness()
+  const data = schedule([course({ weekday: 1, weeks: [1, 2] }), course({ id: 2, weekday: 3, weeks: [1] })], { start_date: '2026-10-07', end_date: '2026-10-13' })
+  let result = agenda(data, '2026-10-05', at('08:30'))
+  assert.equal(result.dailyCourses.length, 0)
+  assert.equal(result.dailyTermLabel, '尚未开学')
+  assert.equal(result.dailyWeekDays.find(day => day.key === '2026-10-07').hasCourses, true)
+  result = agenda(data, '2026-10-12', at('08:30'))
+  assert.equal(result.dailyTermLabel, '第2教学周')
+  assert.equal(result.dailyCourses.length, 1)
+  assert.equal(agenda(data, '2026-10-14', at('08:30')).dailyTermLabel, '学期已结束')
+})
+
+test('date strip handles year changes and course dots remain empty before semester start', () => {
+  const { agenda } = harness()
+  const result = agenda(schedule([course({ weeks: [17] })]), '2027-01-01', at('08:30'))
+  assert.equal(result.dailyYear, 2027)
+  assert.equal(result.dailyWeekDays[0].key, '2026-12-28')
+  assert.equal(result.dailyWeekDays[6].key, '2027-01-03')
+  const before = agenda(schedule([course({ weeks: [1] })]), '2026-09-03', at('08:30'))
+  assert.equal(before.dailyWeekDays.some(day => day.hasCourses), false)
+})
+
+test('local calendar week remains correct across daylight-saving transition', () => {
+  const previous = process.env.TZ
+  try {
+    process.env.TZ = 'America/Los_Angeles'
+    const { termState } = harness()
+    const result = termState(schedule([], { start_date: '2026-03-02', end_date: '2026-05-31' }), new Date(2026, 2, 9))
+    assert.equal(result.week, 2)
+  } finally {
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+})
+
+test('missing schedule, missing semester dates, and no-class day have distinct empty states', () => {
+  const { agenda } = harness()
+  assert.equal(agenda(null, '2026-12-03', at('08:30')).dailyTermLabel, '暂无课表')
+  assert.equal(agenda(schedule([], { start_date: null }), '2026-12-03', at('08:30')).dailyEmptyTitle, '学期待设置')
+  assert.equal(agenda(schedule(), '2026-12-03', at('08:30')).dailyEmptyTitle, '今天没有课程')
+  assert.equal(agenda(schedule(), '2026-12-04', at('08:30')).dailyEmptyTitle, '当天没有课程')
+})
+
+test('daily date survives tab changes and refresh without changing timetable week', () => {
+  const { page, timers } = harness()
+  page.applySchedules([schedule([course()])])
+  page.applyWeek(9)
+  page.switchTab(event({ tab: 'daily' }))
+  page.selectDailyDate({ detail: { value: '2026-12-03' } })
+  assert.equal(page.data.dailyCourses.length, 1)
+  assert.equal(page.data.week, 9)
+  assert.equal(timers.size, 1)
+  page.switchTab(event({ tab: 'home' }))
+  assert.equal(timers.size, 0)
+  assert.equal(page.data.week, 9)
+  page.switchTab(event({ tab: 'daily' }))
+  assert.equal(page.data.dailyDate, '2026-12-03')
+  page.applySchedules([schedule([course({ name: '更新课程' })])])
+  assert.equal(page.data.dailyCourses[0].name, '更新课程')
+  assert.equal(page.data.dailyDate, '2026-12-03')
+  page.onHide()
+  assert.equal(timers.size, 0)
+})
+
+test('date clicks, week steps, and horizontal swipes keep calendar and courses synchronized', () => {
+  const { page } = harness()
+  page.setData({ schedule: schedule([course({ weeks: [12, 13, 14] })]), dailyDate: '2026-12-03' })
+  page.refreshDaily()
+  assert.ok(page.data.dailyStripDays.length > 30)
+  assert.equal(page.data.dailyStripDays.find(d => d.key === '2026-12-01').monthLabel, '12月')
+  assert.equal(page.data.dailyScrollIntoView, 'daily-day-2026-11-30')
+  // 同一天重复刷新时不再重置滚动位置，避免打断用户横向浏览日期条。
+  page.setData({ dailyScrollIntoView: '' })
+  page.refreshDaily()
+  const updates = []
+  const origSetData = page.setData
+  page.setData = v => { updates.push(v); origSetData(v) }
+  page.setData({ dailyScrollIntoView: 'daily-day-2026-11-30' })
+  updates.length = 0
+  page.refreshDaily()
+  assert.equal('dailyScrollIntoView' in updates[0], false)
+  page.setData = origSetData
+
+  page.nextDailyWeek()
+  assert.equal(page.data.dailyDate, '2026-12-10')
+  assert.equal(page.data.dailyTermLabel, '第14教学周')
+  page.previousDailyWeek()
+  page.selectDailyDate(event({ date: '2026-12-02' }))
+  assert.equal(page.data.dailyCourses.length, 0)
+  page.onDailySwipeStart({ touches: [{ clientX: 200, clientY: 100 }] })
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 100, clientY: 105 }] })
+  assert.equal(page.data.dailyDate, '2026-12-03')
+  assert.equal(page.data.dailyCourses.length, 1)
+  page.onDailySwipeStart({ touches: [{ clientX: 100, clientY: 100 }] })
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 200, clientY: 105 }] })
+  assert.equal(page.data.dailyDate, '2026-12-02')
+  page.onDailySwipeStart({ touches: [{ clientX: 200, clientY: 100 }] })
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 190, clientY: 200 }] })
+  assert.equal(page.data.dailyDate, '2026-12-02')
+  page.goDailyToday()
+  assert.equal(page.data.dailyIsToday, true)
+})
+
+test('midnight advances today selection while preserving deliberately selected historical dates', () => {
+  const { page } = harness()
+  page.setData({ dailyDate: '2026-12-03' })
+  page.refreshDaily(at('23:59'))
+  page.refreshDaily(new Date('2026-12-04T00:01:00'))
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  page.setData({ dailyDate: '2026-12-01' })
+  page.refreshDaily(new Date('2026-12-05T00:01:00'))
+  assert.equal(page.data.dailyDate, '2026-12-01')
+})
+
+test('opening daily from a peer timetable switches back to own courses', async () => {
+  const mine = schedule([course({ name: '我的课程' })])
+  const { page, storage } = harness(async () => [mine])
+  storage.set('schedules_cache', [mine])
+  page.setData({ scheduleScope: 'others', schedule: schedule([course({ name: '同学课程' })]) })
+  page.switchTab(event({ tab: 'daily' }))
+  await page.loadPromise
+  page.selectDailyDate(event({ date: '2026-12-03' }))
+  assert.equal(page.data.scheduleScope, 'mine')
+  assert.equal(page.data.dailyCourses[0].name, '我的课程')
+  page.onUnload()
+})
+
+test('today live feedback provides progress, countdown hints, and banner across states', () => {
+  const { agenda } = harness()
+  const data = schedule([
+    course(),
+    course({ id: 2, name: '英语', room: 'B102', start_section: 3, end_section: 4 }),
+    course({ id: 3, name: '物理', room: 'C201', start_section: 5, end_section: 6 }),
+  ])
+
+  let result = agenda(data, '2026-12-03', at('08:30'))
+  assert.equal(result.dailyCourses[0].progress, 10)
+  assert.equal(result.dailyCourses[0].timeHint, '还有 1 小时 30 分钟 下课')
+  assert.equal(result.dailyLive.state, 'now')
+  assert.equal(result.dailyLive.badge, '上课中')
+  assert.equal(result.dailyLive.progress, 10)
+
+  result = agenda(data, '2026-12-03', at('09:10'))
+  assert.equal(result.dailyCourses[0].status, 'break')
+  assert.equal(result.dailyCourses[0].timeHint, '5 分钟 后继续第2节')
+  assert.equal(result.dailyLive.state, 'break')
+  assert.equal(result.dailyLive.badge, '课间')
+
+  result = agenda(data, '2026-12-03', at('10:05'))
+  assert.equal(result.dailyCourses[1].status, 'next')
+  assert.equal(result.dailyCourses[1].isImminent, true)
+  assert.equal(result.dailyCourses[1].timeHint, '15 分钟 后上课')
+  assert.equal(result.dailyLive.state, 'imminent')
+  assert.equal(result.dailyLive.badge, '即将上课')
+
+  result = agenda(data, '2026-12-03', at('16:00'))
+  assert.equal(result.dailyLive.state, 'done')
+  assert.equal(result.dailyLive.title, '今日课程已全部结束')
+})
+
+test('non-today dates omit dailyLive banner and live course feedback', () => {
+  const { agenda } = harness()
+  const data = schedule([course({ weeks: [12, 14] })])
+  for (const date of ['2026-11-26', '2026-12-10']) {
+    const result = agenda(data, date, at('08:30'))
+    assert.equal(result.dailyLive, null)
+    assert.equal(result.dailyCourses[0].progress, 0)
+    assert.equal(result.dailyCourses[0].timeHint, '')
+    assert.equal(result.dailyCourses[0].isImminent, false)
+  }
+})
+
+test('daily body drag tracks finger, snaps back below threshold, and animates directional transitions', () => {
+  const { page } = harness()
+  page.setData({ schedule: schedule([course({ weeks: [12, 13, 14] })]), dailyDate: '2026-12-03' })
+  page.refreshDaily()
+
+  // 横向跟手拖拽，超过阈值松手切到下一天并触发右滑入动画
+  page.onDailySwipeStart({ touches: [{ clientX: 220, clientY: 120 }] })
+  page.onDailySwipeMove({ touches: [{ clientX: 180, clientY: 122 }] })
+  assert.match(page.data.dailyBodyStyle, /translate3d\(-/)
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 150, clientY: 124 }] })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  assert.equal(page.data.dailyBodyStyle, '')
+  const anim1 = page.data.dailySlideAnim
+  assert.match(anim1, /^slide-in-right-[ab]$/)
+
+  // 连续同向再次切换应交替动画类名以重新触发 CSS 关键帧
+  page.onDailySwipeStart({ touches: [{ clientX: 220, clientY: 120 }] })
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 150, clientY: 122 }] })
+  assert.equal(page.data.dailyDate, '2026-12-05')
+  const anim2 = page.data.dailySlideAnim
+  assert.match(anim2, /^slide-in-right-[ab]$/)
+  assert.notEqual(anim2, anim1)
+
+  // 向右滑切回前一天触发左滑入动画
+  page.onDailySwipeStart({ touches: [{ clientX: 120, clientY: 120 }] })
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 200, clientY: 122 }] })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  assert.match(page.data.dailySlideAnim, /^slide-in-left-[ab]$/)
+
+  // 未达阈值松手或取消触摸应保持当前日期并弹性回弹
+  page.onDailySwipeStart({ touches: [{ clientX: 200, clientY: 120 }] })
+  page.onDailySwipeMove({ touches: [{ clientX: 170, clientY: 122 }] })
+  assert.match(page.data.dailyBodyStyle, /translate3d\(-/)
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 170, clientY: 122 }] })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  assert.match(page.data.dailyBodyStyle, /translate3d\(0,0,0\).*transition:/)
+
+  page.onDailySwipeStart({ touches: [{ clientX: 200, clientY: 120 }] })
+  page.onDailySwipeMove({ touches: [{ clientX: 170, clientY: 122 }] })
+  page.onDailySwipeCancel()
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  assert.match(page.data.dailyBodyStyle, /translate3d\(0,0,0\).*transition:/)
+
+  // 纵向滚动不触发横向位移也不切换日期
+  page.setData({ dailyBodyStyle: '' })
+  page.onDailySwipeStart({ touches: [{ clientX: 200, clientY: 120 }] })
+  page.onDailySwipeMove({ touches: [{ clientX: 196, clientY: 180 }] })
+  assert.equal(page.data.dailyBodyStyle, '')
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 196, clientY: 200 }] })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+})
+
+test('switching to daily and tapping today recenter the date strip via wx.nextTick', () => {
+  let page
+  const ticks = []
+  const storage = new Map()
+  const sandbox = {
+    getApp: () => ({ request: async () => [] }),
+    Page: value => { page = value },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    wx: {
+      getStorageSync: key => storage.get(key),
+      setStorageSync: (key, value) => storage.set(key, value),
+      removeStorageSync: key => storage.delete(key),
+      setNavigationBarTitle: () => {},
+      getWindowInfo: () => ({ windowHeight: 800 }),
+      nextTick: cb => ticks.push(cb),
+    },
+  }
+  vm.runInNewContext(source, sandbox)
+  page.setData = values => Object.assign(page.data, values)
+  page.setData({ schedule: schedule([course()]) })
+
+  page.switchTab(event({ tab: 'daily' }))
+  assert.equal(page.data.dailyScrollIntoView, '')
+  assert.equal(ticks.length, 1)
+  ticks.shift()()
+  assert.match(page.data.dailyScrollIntoView, /^daily-day-\d{4}-\d{2}-\d{2}$/)
+  const expectedTarget = page.data.dailyScrollIntoView
+
+  page.goDailyToday()
+  assert.equal(page.data.dailyScrollIntoView, '')
+  assert.equal(ticks.length, 1)
+  ticks.shift()()
+  assert.equal(page.data.dailyScrollIntoView, expectedTarget)
+})

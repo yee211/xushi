@@ -267,6 +267,221 @@ function displayCourses(schedule, week, count, colorMap, rowHeight = ROW_HEIGHT,
   })
 }
 
+// 日程按所选自然日计算教学周，不能使用周课表当前选中的周次。
+function dailyTermState(schedule, date) {
+  const start = localDate(schedule && schedule.start_date)
+  if (!start || !Number.isFinite(start.getTime())) return { week: null, label: schedule ? '学期待设置' : '暂无课表' }
+  const end = localDate(schedule.end_date) || new Date(start.getFullYear(), start.getMonth(), start.getDate() + weekCount(schedule) * 7 - 1)
+  const key = isoDate(date)
+  if (key < isoDate(start)) return { week: null, label: '尚未开学' }
+  if (key > isoDate(end)) return { week: null, label: '学期已结束' }
+  const monday = new Date(start)
+  monday.setDate(monday.getDate() - ((monday.getDay() || 7) - 1))
+  // 使用日历日序号，避免夏令时使跨周日期少算一天。
+  const dayNumber = value => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / 86400000
+  const week = Math.floor((dayNumber(date) - dayNumber(monday)) / 7) + 1
+  return { week, label: '第' + week + '教学周' }
+}
+function buildWeekActiveDays(schedule) {
+  const map = new Map()
+  const courses = (schedule && schedule.courses) || []
+  courses.forEach(item => {
+    if (!item || !Array.isArray(item.weeks)) return
+    const adjByWeek = new Map()
+    ;(item.adjustments || []).forEach(adj => adjByWeek.set(Number(adj.week), adj))
+    item.weeks.forEach(w => {
+      const week = Number(w)
+      const adj = adjByWeek.get(week)
+      const wd = adj ? Number(adj.weekday) : Number(item.weekday)
+      if (wd >= 1 && wd <= 7) {
+        if (!map.has(week)) map.set(week, new Set())
+        map.get(week).add(wd)
+      }
+    })
+  })
+  return map
+}
+function formatDuration(minutes) {
+  const mins = Math.max(0, Math.round(minutes))
+  if (!mins) return ''
+  if (mins < 60) return mins + ' 分钟'
+  const hours = Math.floor(mins / 60)
+  const rest = mins % 60
+  return rest ? hours + ' 小时 ' + rest + ' 分钟' : hours + ' 小时'
+}
+function dailyAgenda(schedule, value, now = new Date()) {
+  const parsed = localDate(value)
+  const date = parsed && Number.isFinite(parsed.getTime()) ? parsed : localDate(isoDate(now))
+  const key = isoDate(date)
+  const today = isoDate(now)
+  const isToday = key === today
+  const term = dailyTermState(schedule, date)
+  const weekday = date.getDay() || 7
+  const monday = new Date(date)
+  monday.setDate(monday.getDate() - weekday + 1)
+  const colors = buildColorMap(schedule && schedule.courses)
+  const weekCourses = term.week ? displayCourses(schedule, term.week, sectionCountFor(schedule), colors) : []
+  const weekDays = dayShortNames.map((name, index) => {
+    const day = new Date(monday)
+    day.setDate(day.getDate() + index)
+    const dayKey = isoDate(day)
+    return { name, key: dayKey, date: day.getDate(), selected: dayKey === key, isToday: dayKey === today,
+      hasCourses: !!dailyTermState(schedule, day).week && weekCourses.some(course => course.weekday === index + 1) }
+  })
+  // 所选日期可能在学期边界之外，同一周内的有效日期仍应展示课程圆点。
+  if (!term.week) {
+    weekDays.forEach((day, index) => {
+      const state = dailyTermState(schedule, localDate(day.key))
+      if (state.week) day.hasCourses = displayCourses(schedule, state.week, sectionCountFor(schedule), colors).some(course => course.weekday === index + 1)
+    })
+  }
+  const activeDays = buildWeekActiveDays(schedule)
+  const startObj = localDate(schedule && schedule.start_date)
+  const endObj = startObj && Number.isFinite(startObj.getTime())
+    ? (localDate(schedule.end_date) || new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate() + weekCount(schedule) * 7 - 1))
+    : null
+  let rangeStart = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 28)
+  let rangeEnd = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 28)
+  if (startObj && endObj && Number.isFinite(endObj.getTime())) {
+    const padStart = new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate() - 7)
+    const padEnd = new Date(endObj.getFullYear(), endObj.getMonth(), endObj.getDate() + 7)
+    const dateMin = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 14)
+    const dateMax = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 14)
+    rangeStart = padStart < dateMin ? padStart : dateMin
+    rangeEnd = padEnd > dateMax ? padEnd : dateMax
+    if (Math.round((rangeEnd - rangeStart) / 86400000) > 210) {
+      rangeStart = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 60)
+      rangeEnd = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 60)
+    }
+  }
+  const dailyStripDays = []
+  for (let cur = new Date(rangeStart); cur <= rangeEnd; cur.setDate(cur.getDate() + 1)) {
+    const wd = cur.getDay() || 7
+    const dayKey = isoDate(cur)
+    const state = dailyTermState(schedule, cur)
+    dailyStripDays.push({
+      name: dayShortNames[wd - 1],
+      monthLabel: cur.getDate() === 1 ? (cur.getMonth() + 1) + '月' : '',
+      key: dayKey,
+      date: cur.getDate(),
+      selected: dayKey === key,
+      isToday: dayKey === today,
+      hasCourses: !!(state.week && activeDays.get(state.week) && activeDays.get(state.week).has(wd)),
+    })
+  }
+  const selectedIndex = dailyStripDays.findIndex(item => item.key === key)
+  const anchor = dailyStripDays[Math.max(0, selectedIndex - 3)]
+  const dailyScrollIntoView = anchor ? 'daily-day-' + anchor.key : ''
+  const mins = now.getHours() * 60 + now.getMinutes()
+  const live = currentSectionState(now)
+  const courses = weekCourses.filter(course => course.weekday === weekday).map((course, index) => {
+    const start = sections[course.start_section - 1]
+    const end = sections[course.end_section - 1]
+    return { ...course, agendaKey: key + ':' + index,
+      startTime: start.start, endTime: end.end,
+      startMinutes: parseMinutes(start.start), endMinutes: parseMinutes(end.end),
+      sectionText: course.start_section === course.end_section ? '第' + course.start_section + '节' : '第' + course.start_section + '—' + course.end_section + '节',
+      status: '', statusText: '', progress: 0, timeHint: '', isImminent: false }
+  })
+  const nextCourse = courses.find(course => course.startMinutes > mins)
+  if (isToday) {
+    courses.forEach(course => {
+      if (mins >= course.endMinutes) { course.status = 'ended'; course.statusText = '已结束' }
+      else if (mins >= course.startMinutes) {
+        const inSection = live.activeSection && course.start_section <= live.activeSection && course.end_section >= live.activeSection
+        const span = Math.max(1, course.endMinutes - course.startMinutes)
+        course.progress = Math.max(4, Math.min(100, Math.round(((mins - course.startMinutes) / span) * 100)))
+        course.status = inSection ? 'now' : 'break'
+        course.statusText = inSection ? '进行中' : '课间休息'
+        if (inSection) {
+          course.timeHint = '还有 ' + formatDuration(Math.max(1, course.endMinutes - mins)) + ' 下课'
+        } else {
+          const nextSec = sections.find(s => s.number >= course.start_section && s.number <= course.end_section && parseMinutes(s.start) > mins)
+          course.timeHint = nextSec ? formatDuration(Math.max(1, parseMinutes(nextSec.start) - mins)) + ' 后继续第' + nextSec.number + '节' : '课间稍作休息'
+        }
+      } else if (nextCourse && course.startMinutes === nextCourse.startMinutes) {
+        const until = Math.max(1, course.startMinutes - mins)
+        course.status = 'next'
+        course.statusText = '下一节'
+        course.timeHint = formatDuration(until) + ' 后上课'
+        course.isImminent = until <= 30
+      } else { course.status = 'upcoming'; course.statusText = '未开始' }
+    })
+  }
+  let dailyLive = null
+  if (isToday && courses.length) {
+    const current = courses.find(c => c.status === 'now')
+    const breaking = courses.find(c => c.status === 'break')
+    const upcoming = courses.find(c => c.status === 'next')
+    if (current) {
+      dailyLive = {
+        state: 'now',
+        badge: '上课中',
+        title: current.name + (current.room ? ' · ' + current.room : ''),
+        sub: current.timeHint,
+        progress: current.progress,
+      }
+    } else if (breaking) {
+      dailyLive = {
+        state: 'break',
+        badge: '课间',
+        title: breaking.name + (breaking.room ? ' · ' + breaking.room : ''),
+        sub: breaking.timeHint,
+        progress: breaking.progress,
+      }
+    } else if (upcoming) {
+      dailyLive = {
+        state: upcoming.isImminent ? 'imminent' : 'next',
+        badge: upcoming.isImminent ? '即将上课' : '下一节',
+        title: upcoming.name + (upcoming.room ? ' · ' + upcoming.room : ''),
+        sub: upcoming.startTime + ' · ' + upcoming.timeHint,
+        progress: 0,
+      }
+    } else {
+      dailyLive = {
+        state: 'done',
+        badge: '已完成',
+        title: '今日课程已全部结束',
+        sub: '好好休息，明天见',
+        progress: 100,
+      }
+    }
+  }
+  const remaining = courses.filter(course => course.endMinutes > mins).length
+  return { dailyDate: key, dailyIsToday: isToday,
+    dailyDateTitle: (date.getMonth() + 1) + '月' + date.getDate() + '日',
+    dailyWeekday: '星期' + dayShortNames[weekday - 1], dailyYear: date.getFullYear(),
+    dailyTermLabel: term.label, dailyWeekDays: weekDays, dailyStripDays, dailyScrollIntoView, dailyCourses: courses, dailyLive,
+    dailySummary: (isToday ? '今天' : '当天') + '共' + courses.length + '次课',
+    dailyRemaining: isToday && courses.length ? (remaining ? '还剩' + remaining + '次' : '今日课程已结束') : '',
+    dailyEmptyTitle: term.week ? (isToday ? '今天没有课程' : '当天没有课程') : term.label,
+    dailyEmptyDescription: term.week ? '留一点时间给自己，好好安排这一天。' : (term.label === '学期待设置' ? '请先在课表管理中设置学期日期。' : '可以选择学期内的日期查看课程安排。') }
+}
+
+const SCHOOL_TERM_PATTERN = /^\d{4}-\d{4}-[12]$/
+function relativeSyncTime(value, now = new Date()) {
+  if (!value) return ''
+  const time = new Date(value)
+  if (!Number.isFinite(time.getTime())) return ''
+  const diff = now.getTime() - time.getTime()
+  if (diff < 60000) return '刚刚'
+  if (diff < 3600000) return Math.floor(diff / 60000) + ' 分钟前'
+  if (diff < 86400000 && time.getDate() === now.getDate()) return Math.floor(diff / 3600000) + ' 小时前'
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  const pad = n => String(n).padStart(2, '0')
+  if (isoDate(time) === isoDate(yesterday)) return '昨天 ' + pad(time.getHours()) + ':' + pad(time.getMinutes())
+  if (time.getFullYear() === now.getFullYear()) return (time.getMonth() + 1) + '月' + time.getDate() + '日'
+  return time.getFullYear() + '年' + (time.getMonth() + 1) + '月' + time.getDate() + '日'
+}
+function schoolSyncView({ bound, lastSyncedAt, syncing, phaseText, failed }, now = new Date()) {
+  if (!bound) return { schoolSyncing: false, schoolSyncState: 'unbound', schoolSyncText: '绑定学校教务，自动同步课表与学期' }
+  if (syncing) return { schoolSyncing: true, schoolSyncState: 'syncing', schoolSyncText: phaseText || '正在同步学校课表…' }
+  if (failed) return { schoolSyncing: false, schoolSyncState: 'failed', schoolSyncText: '上次同步失败 · 点「同步」重试' }
+  const rel = relativeSyncTime(lastSyncedAt, now)
+  if (rel) return { schoolSyncing: false, schoolSyncState: 'ok', schoolSyncText: '已同步 · ' + rel }
+  return { schoolSyncing: false, schoolSyncState: 'idle', schoolSyncText: '尚未同步学校课表' }
+}
+
 Page({
   cacheOtherPeople(people) {
     try { wx.setStorageSync('other_schedules_cache', { session: wx.getStorageSync('session_token'), people }) } catch (_) {}
@@ -566,16 +781,155 @@ Page({
     if (this.otherBusy) return
     const tab = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tab) || 'home'
     if (this.data.currentTab === tab) return
-    if (tab === 'mine' && this.data.scheduleScope === 'others') this.switchScheduleScope({ currentTarget: { dataset: { scope: 'mine' } } })
-    this.setData({ currentTab: tab })
+    if ((tab === 'mine' || tab === 'daily') && this.data.scheduleScope === 'others') this.switchScheduleScope({ currentTarget: { dataset: { scope: 'mine' } } })
+    this.setData({ currentTab: tab, weekOpen: false, detailOpen: false })
+    if (tab === 'daily') {
+      this.refreshDaily()
+      this.startDailyClock()
+      if (this.data.dailyScrollIntoView && typeof wx.nextTick === 'function') {
+        this.recenterDailyStrip(this.data.dailyScrollIntoView)
+      }
+    } else {
+      this.stopDailyClock()
+      if (tab === 'mine') {
+        this.updateSchoolSyncView(this.data.schoolSyncing ? { syncing: true, phaseText: this.data.schoolSyncText } : {})
+      }
+    }
     wx.setNavigationBarTitle({
-      title: tab === 'mine' ? '个人中心' : '序时课表'
+      title: tab === 'mine' ? '个人中心' : (tab === 'daily' ? '日程' : '序时课表')
     })
+  },
+  refreshDaily(now = new Date()) {
+    const today = isoDate(now)
+    const selected = this.data.dailyDate
+    const date = !selected || (this._dailyToday && selected === this._dailyToday) ? today : selected
+    this._dailyToday = today
+    const agenda = dailyAgenda(this.data.schedule, date, now)
+    if (date === this._lastDailyScrollDate && this.data.dailyScrollIntoView) {
+      delete agenda.dailyScrollIntoView
+    } else {
+      this._lastDailyScrollDate = date
+    }
+    this.setData(agenda)
+  },
+  triggerDailySlide(direction) {
+    this._dailyAnimFlip = !this._dailyAnimFlip
+    const suffix = this._dailyAnimFlip ? 'a' : 'b'
+    return direction > 0 ? `slide-in-right-${suffix}` : `slide-in-left-${suffix}`
+  },
+  navigateDailyDate(nextDate) {
+    if (!nextDate) return
+    const prev = this.data.dailyDate
+    const updates = { dailyDate: nextDate, dailyBodyStyle: '' }
+    if (prev && nextDate !== prev) {
+      updates.dailySlideAnim = this.triggerDailySlide(nextDate > prev ? 1 : -1)
+    }
+    this.setData(updates)
+    this.refreshDaily()
+  },
+  selectDailyDate(event) {
+    const value = event.detail && event.detail.value || event.currentTarget.dataset.date
+    this.navigateDailyDate(value)
+  },
+  recenterDailyStrip(targetId) {
+    if (!targetId) return
+    if (typeof wx.nextTick === 'function') {
+      this.setData({ dailyScrollIntoView: '' })
+      wx.nextTick(() => {
+        if (!this.closed && this.data.currentTab === 'daily') {
+          this.setData({ dailyScrollIntoView: targetId })
+        }
+      })
+    } else {
+      this.setData({ dailyScrollIntoView: targetId })
+    }
+  },
+  goDailyToday() {
+    const today = isoDate(new Date())
+    if (this.data.dailyDate === today && this.data.dailyScrollIntoView) {
+      this.recenterDailyStrip(this.data.dailyScrollIntoView)
+      return
+    }
+    this.navigateDailyDate(today)
+  },
+  shiftDailyDay(offset) {
+    const date = localDate(this.data.dailyDate) || new Date()
+    date.setDate(date.getDate() + offset)
+    this.navigateDailyDate(isoDate(date))
+  },
+  shiftDailyWeek(offset) { this.shiftDailyDay(offset * 7) },
+  previousDailyWeek() { this.shiftDailyWeek(-1) },
+  nextDailyWeek() { this.shiftDailyWeek(1) },
+  onDailySwipeStart(event) {
+    const touch = event.touches && event.touches[0]
+    if (touch) this._dailySwipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), locked: null, offset: 0 }
+  },
+  onDailySwipeMove(event) {
+    const start = this._dailySwipe
+    if (!start || start.locked === 'v') return
+    const touch = event.touches && event.touches[0]
+    if (!touch) return
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (!start.locked) {
+      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+        start.locked = 'v'
+        return
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        start.locked = 'h'
+      } else {
+        return
+      }
+    }
+    const offset = Math.max(-120, Math.min(120, Math.round(dx * 0.65)))
+    if (Math.abs(offset - start.offset) < 3) return
+    start.offset = offset
+    const opacity = Math.max(0.58, +(1 - Math.abs(offset) / 340).toFixed(2))
+    const updates = { dailyBodyStyle: `transform:translate3d(${offset}px,0,0);opacity:${opacity};transition:none;` }
+    if (this.data.dailySlideAnim) updates.dailySlideAnim = ''
+    this.setData(updates)
+  },
+  onDailySwipeCancel() {
+    const start = this._dailySwipe
+    this._dailySwipe = null
+    if (start && start.locked === 'h') {
+      this.setData({ dailyBodyStyle: 'transform:translate3d(0,0,0);opacity:1;transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease;' })
+    }
+  },
+  onDailySwipeEnd(event) {
+    const start = this._dailySwipe
+    this._dailySwipe = null
+    const touch = event.changedTouches && event.changedTouches[0]
+    if (start && touch && start.locked !== 'v') {
+      const dx = touch.clientX - start.x
+      const dy = touch.clientY - start.y
+      if (Math.abs(dx) >= 48 && Math.abs(dx) >= Math.abs(dy) * 1.4 && Date.now() - start.t <= 600) {
+        this.shiftDailyDay(dx < 0 ? 1 : -1)
+        return
+      }
+    }
+    if (start && start.locked === 'h') {
+      this.setData({ dailyBodyStyle: 'transform:translate3d(0,0,0);opacity:1;transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease;' })
+    }
+  },
+  startDailyClock() {
+    this.stopDailyClock()
+    this._dailyClock = setInterval(() => {
+      if (this.data.currentTab === 'daily') this.refreshDaily()
+    }, 30000)
+  },
+  stopDailyClock() {
+    if (this._dailyClock) clearInterval(this._dailyClock)
+    this._dailyClock = null
   },
   data: {
     scheduleScope: 'mine', otherPeople: [], otherPerson: null, otherBusy: false,
     otherSyncTask: null, otherSyncActive: false, otherSyncText: '',
-    currentTab: 'home', // 'home' | 'mine'
+    currentTab: 'home', // 'home' | 'daily' | 'mine'
+    dailyDate: '', dailyIsToday: true, dailyDateTitle: '', dailyWeekday: '', dailyYear: '',
+    dailyTermLabel: '', dailyWeekDays: [], dailyStripDays: [], dailyScrollIntoView: '', dailyBodyStyle: '', dailySlideAnim: '', dailyCourses: [], dailyLive: null, dailySummary: '', dailyRemaining: '',
+    dailyEmptyTitle: '', dailyEmptyDescription: '',
     refreshing: false,
     cacheNotice: '', loading: true, schedules: [], schedule: null,
     week: 1, weekCount: 20, weekOpen: false, weekOptions: [],
@@ -590,6 +944,7 @@ Page({
     nightMode: false, privacyOpen: false,
     confirmModal: { visible: false, title: '', content: '', confirmText: '确定', cancelText: '取消', danger: false },
     boundStudent: null,
+    schoolSyncing: false, schoolSyncState: 'unbound', schoolSyncText: '',
     actionSheet: { visible: false, itemList: [] },
   },
   onLoad() {
@@ -603,11 +958,14 @@ Page({
   onShow() {
     this.closed = false
     this._otherSyncHidden = false
+    this._schoolSyncHidden = false
     this.setData({
       backgroundPath: wx.getStorageSync('schedule_background') || '',
       nightMode: wx.getStorageSync('night_mode') === true,
       boundStudent: wx.getStorageSync('bound_student') || null,
     })
+    this.updateSchoolSyncView(this.data.schoolSyncing ? { syncing: true, phaseText: this.data.schoolSyncText } : {})
+    if (this.data.currentTab === 'daily') { this.refreshDaily(); this.startDailyClock() }
     this.applyNavigationBarColor(this.data.nightMode)
     this.hookPrivacyAuthorization()
     const cachedOthers = wx.getStorageSync('other_schedules_cache')
@@ -622,17 +980,163 @@ Page({
     // 账号关联/解除会清除缓存；回到课表页时同步清除旧账号画面。
     if (!Array.isArray(wx.getStorageSync('schedules_cache'))) {
       this.setData({ schedule: null, schedules: [] })
+      if (this.data.currentTab === 'daily') this.refreshDaily()
     }
     this.load()
     this.fetchBoundStudent()
+  },
+  updateSchoolSyncView(extra = {}) {
+    const binding = this._schoolBinding || wx.getStorageSync('bound_student_sync') || {}
+    this.setData(schoolSyncView({
+      bound: !!this.data.boundStudent,
+      lastSyncedAt: binding.last_synced_at,
+      ...extra,
+    }))
   },
   async fetchBoundStudent() {
     try {
       const binding = await app.request('/api/academic/binding')
       const student = binding && binding.student ? binding.student : null
       this.setData({ boundStudent: student })
-      if (student) wx.setStorageSync('bound_student', student)
-      else wx.removeStorageSync('bound_student')
+      if (student) {
+        wx.setStorageSync('bound_student', student)
+        this._schoolBinding = {
+          last_synced_at: binding.last_synced_at || null,
+          last_synced_term: binding.last_synced_term || null,
+        }
+        wx.setStorageSync('bound_student_sync', this._schoolBinding)
+      } else {
+        wx.removeStorageSync('bound_student')
+        this._schoolBinding = null
+        wx.removeStorageSync('bound_student_sync')
+      }
+      if (wx.getStorageSync('academic_pending_task_id') && student) this.resumeSchoolSync()
+      else this.updateSchoolSyncView()
+    } catch (e) {}
+  },
+  async syncSchoolFromMine() {
+    if (this.data.schoolSyncing || this._startingSchoolSync) {
+      this.toast('正在同步学校课表…')
+      return
+    }
+    const student = this.data.boundStudent
+    if (!student) {
+      this.openAcademicQuery()
+      return
+    }
+    const binding = this._schoolBinding || wx.getStorageSync('bound_student_sync') || {}
+    const term = [student.default_term, binding.last_synced_term].find(t => typeof t === 'string' && SCHOOL_TERM_PATTERN.test(t))
+    if (!term) {
+      this.toast('请先在管理页选择要同步的学期')
+      this.openAcademicQuery()
+      return
+    }
+    this._startingSchoolSync = true
+    try {
+      const { confirm } = await this.modal({
+        title: '更新为学校课表？',
+        content: `将同步 ${term} 的学校课表。同步成功后只保留这份课表，其他课表和个人调课会被替换。当前内容会先备份，同步失败时保留原课表。如需同步其他学期，请点「管理」。`,
+        confirmText: '同步课表',
+        cancelText: '暂不同步',
+        danger: true,
+      })
+      if (!confirm || this.closed) return
+      this.updateSchoolSyncView({ syncing: true, phaseText: '正在提交同步任务…' })
+      const task = await app.request('/api/academic/binding/sync/tasks', { method: 'POST', data: { term } })
+      await this.followSchoolSync(task, term)
+    } catch (e) {
+      this.updateSchoolSyncView({ failed: true })
+      this.toast((e && e.message) || '同步失败，原课表已保留')
+    } finally {
+      this._startingSchoolSync = false
+    }
+  },
+  stopSchoolSyncPoll() {
+    this._schoolSyncRevision = (this._schoolSyncRevision || 0) + 1
+    if (this._schoolSyncTimer && typeof clearTimeout === 'function') clearTimeout(this._schoolSyncTimer)
+    this._schoolSyncTimer = null
+  },
+  async followSchoolSync(task, term) {
+    const revision = this._schoolSyncRevision = (this._schoolSyncRevision || 0) + 1
+    if (this._schoolSyncTimer && typeof clearTimeout === 'function') clearTimeout(this._schoolSyncTimer)
+    this._schoolSyncTimer = null
+    this._schoolSyncTask = task
+    const stale = () => this.closed || this._schoolSyncHidden || revision !== this._schoolSyncRevision
+    if (stale() || !task) return
+    if (task.state === 'succeeded') {
+      this._schoolSyncTask = null
+      this._schoolSyncFailures = 0
+      if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
+      const result = task.result || {}
+      this._schoolBinding = {
+        ...(this._schoolBinding || {}),
+        last_synced_at: result.last_synced_at || new Date().toISOString(),
+        last_synced_term: result.term || term || (this._schoolBinding || {}).last_synced_term || null,
+      }
+      wx.setStorageSync('bound_student_sync', this._schoolBinding)
+      if (result.schedule_id) wx.setStorageSync('active_schedule_id', result.schedule_id)
+      this.updateSchoolSyncView()
+      await this.load(result.schedule_id)
+      if (stale()) return
+      if (result.warnings && result.warnings.length) {
+        wx.showModal({ title: '同步完成', content: '课表已同步。\n' + result.warnings.join('；'), showCancel: false, confirmText: '我知道了' })
+      } else {
+        wx.showToast({ title: result.unchanged ? '课表已是最新' : '已同步到我的课表', icon: 'success' })
+      }
+      return
+    }
+    if (task.state === 'failed') {
+      this._schoolSyncTask = null
+      this._schoolSyncFailures = 0
+      if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
+      this.updateSchoolSyncView({ failed: true })
+      this.toast(task.error || '同步失败，原课表已保留')
+      return
+    }
+    wx.setStorageSync('academic_pending_task_id', task.id)
+    const phaseText = task.state === 'running'
+      ? (task.phase === 'writing' ? '正在备份并保存课表…' : '正在从学校读取课表…')
+      : (task.phase === 'retrying' ? '学校暂未响应，等待自动重试…' : '已加入同步队列…')
+    this.updateSchoolSyncView({ syncing: true, phaseText })
+    this._schoolSyncTimer = setTimeout(async () => {
+      if (stale()) return
+      try {
+        const next = await app.request('/api/academic/binding/sync/tasks/' + encodeURIComponent(task.id))
+        if (stale()) return
+        this._schoolSyncFailures = 0
+        await this.followSchoolSync(next, term)
+      } catch (e) {
+        if (stale()) return
+        if ([403, 404].includes(e.statusCode)) {
+          if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
+          this._schoolSyncTask = null
+          this.updateSchoolSyncView({ failed: true })
+          this.toast(e.message)
+          return
+        }
+        this._schoolSyncFailures = (this._schoolSyncFailures || 0) + 1
+        this.updateSchoolSyncView({ syncing: true, phaseText: '网络波动，正在重新查看进度…' })
+        this._schoolSyncTimer = setTimeout(() => {
+          if (revision === this._schoolSyncRevision && !this.closed && !this._schoolSyncHidden) this.followSchoolSync(task, term)
+        }, Math.min(30000, 3000 * this._schoolSyncFailures))
+      }
+    }, task.state === 'queued' ? 3000 : 1500)
+  },
+  async resumeSchoolSync() {
+    const pending = wx.getStorageSync('academic_pending_task_id')
+    if (!pending || !this.data.boundStudent) {
+      if (this.data.schoolSyncing) this.updateSchoolSyncView()
+      return
+    }
+    try {
+      const latest = await app.request('/api/academic/binding/sync/tasks/latest')
+      const task = latest && latest.task
+      if (!task || task.id !== pending) {
+        if (wx.getStorageSync('academic_pending_task_id') === pending) wx.removeStorageSync('academic_pending_task_id')
+        this.updateSchoolSyncView()
+        return
+      }
+      await this.followSchoolSync(task)
     } catch (e) {}
   },
   openAgent() {
@@ -659,9 +1163,17 @@ Page({
     }
     wx.onNeedPrivacyAuthorization(this._privacyHandler)
   },
-  onHide() { this._otherSyncHidden = true; this.stopOtherSyncPoll() },
+  onHide() {
+    this._otherSyncHidden = true
+    this._schoolSyncHidden = true
+    this.stopSchoolSyncPoll()
+    this.stopOtherSyncPoll()
+    this.stopDailyClock()
+  },
   onUnload() {
     this.closed = true
+    this.stopSchoolSyncPoll()
+    this.stopDailyClock()
     this.stopOtherSyncPoll()
     this.stopImportTimer()
     if (this._privacyResolve) this._privacyResolve({ event: 'disagree' })
@@ -811,6 +1323,7 @@ Page({
       updates.weekOptions = buildWeekOptions(this.data.schedule, count, safeWeek)
     }
     this.setData(updates)
+    if (this.data.currentTab === 'daily') this.refreshDaily()
   },
   previousWeek() {
     if (this.data.week <= 1) return
