@@ -2316,3 +2316,268 @@ button.empty-button::after { display:none !important; }
   .daily-lesson { gap:12rpx; }
   .daily-course { padding:14rpx 16rpx; }
 }
+
+/* ===== 外观与主题设置抽屉（基础液态玻璃态） ===== */
+.theme-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: 84vh;
+}
+.theme-dialog-scroll {
+  max-height: 58vh;
+}
+.theme-section {
+  margin-bottom: 26rpx;
+}
+.theme-section-label {
+  display: block;
+  margin-bottom: 14rpx;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #475569;
+}
+.night .theme-section-label {
+  color: #cbd5e1;
+}
+.theme-style-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+}
+.theme-style-card {
+  padding: 16rpx;
+  border-radius: 24rpx;
+  border: 2rpx solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  transition: border-color .16s ease, background .16s ease;
+}
+.night .theme-style-card {
+  background: rgba(30, 41, 59, 0.56);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.theme-style-card.active {
+  border-color: #0284c7;
+  background: rgba(224, 242, 254, 0.78);
+}
+.night .theme-style-card.active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.22);
+}
+.style-preview {
+  position: relative;
+  height: 112rpx;
+  border-radius: 16rpx;
+  padding: 12rpx;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.style-preview-glass {
+  background: linear-gradient(135deg, #a5d8ff 0%, #c4b5fd 55%, #fbcfe8 100%);
+}
+.style-preview-material {
+  background: #F8FAFD;
+  border: 1rpx solid #C4C7C5;
+}
+.night .style-preview-material {
+  background: #1B1F27;
+  border-color: #4D5463;
+}
+.preview-pill {
+  height: 16rpx;
+  width: 68%;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1rpx solid rgba(255, 255, 255, 0.85);
+}
+.preview-pill-m3 {
+  background: #EAEFF6;
+  border: none;
+}
+.night .preview-pill-m3 {
+  background: #292F3B;
+}
+.preview-blocks {
+  display: flex;
+  gap: 8rpx;
+}
+.preview-block {
+  flex: 1;
+  height: 28rpx;
+  border-radius: 8rpx;
+}
+.preview-block.glass-a { background: rgba(56, 189, 248, 0.75); }
+.preview-block.glass-b { background: rgba(168, 85, 247, 0.72); }
+.preview-block.m3-a { background: #D3E3FD; border-left: 4rpx solid #0B57D0; }
+.preview-block.m3-b { background: #C4EED0; border-left: 4rpx solid #146C2E; }
+.preview-dock {
+  height: 18rpx;
+  border-radius: 999rpx;
+}
+.preview-dock-glass {
+  width: 72%;
+  margin: 0 auto;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(255, 255, 255, 0.9);
+}
+.preview-dock-m3 {
+  margin: 0 -12rpx -12rpx;
+  border-radius: 0;
+  background: #EAEFF6;
+  border-top: 1rpx solid #C4C7C5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.night .preview-dock-m3 {
+  background: #292F3B;
+  border-top-color: #4D5463;
+}
+.preview-dock-ind {
+  width: 34rpx;
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: #DBE2F9;
+}
+.theme-style-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.theme-style-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.theme-style-name {
+  font-size: 27rpx;
+  font-weight: 750;
+  color: #0f172a;
+}
+.night .theme-style-name { color: #f8fafc; }
+.theme-style-check {
+  font-size: 24rpx;
+  font-weight: 800;
+  color: #0284c7;
+}
+.night .theme-style-check { color: #38bdf8; }
+.theme-style-sub {
+  font-size: 21rpx;
+  color: #64748b;
+}
+.night .theme-style-sub { color: #94a3b8; }
+
+.theme-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10rpx;
+}
+.theme-palette-item {
+  padding: 14rpx 4rpx;
+  border-radius: 22rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  background: rgba(255, 255, 255, 0.65);
+  border: 2rpx solid transparent;
+}
+.night .theme-palette-item {
+  background: rgba(30, 41, 59, 0.56);
+}
+.theme-palette-item.active {
+  border-color: #0284c7;
+  background: rgba(224, 242, 254, 0.72);
+}
+.night .theme-palette-item.active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.18);
+}
+.theme-swatch {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 2rpx rgba(255, 255, 255, 0.65);
+}
+.theme-swatch-check {
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.theme-palette-name {
+  font-size: 20rpx;
+  font-weight: 650;
+  color: #0f172a;
+  white-space: nowrap;
+}
+.night .theme-palette-name { color: #e2e8f0; }
+
+.theme-mode-segment {
+  display: flex;
+  gap: 12rpx;
+  padding: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.16);
+}
+.theme-mode-option {
+  flex: 1;
+  height: 70rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25rpx;
+  font-weight: 650;
+  color: #475569;
+}
+.night .theme-mode-option { color: #cbd5e1; }
+.theme-mode-option.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.08);
+}
+.night .theme-mode-option.active {
+  background: rgba(56, 189, 248, 0.25);
+  color: #f8fafc;
+}
+
+.theme-bg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 26rpx;
+  border-radius: 22rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5rpx solid rgba(148, 163, 184, 0.26);
+}
+.night .theme-bg-row {
+  background: rgba(30, 41, 59, 0.6);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.theme-bg-label { font-size: 26rpx; font-weight: 650; color: #0f172a; }
+.night .theme-bg-label { color: #f1f5f9; }
+.theme-bg-value { font-size: 24rpx; font-weight: 650; color: #0284c7; }
+.night .theme-bg-value { color: #38bdf8; }
+.theme-bg-note {
+  padding: 20rpx 24rpx;
+  border-radius: 20rpx;
+  font-size: 23rpx;
+  line-height: 1.5;
+  color: #475569;
+  background: rgba(148, 163, 184, 0.14);
+}
+.night .theme-bg-note { color: #cbd5e1; }
+.theme-done-btn {
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+@import "../../styles/material-index.wxss";

@@ -199,3 +199,138 @@ test('switchTab to daily sets navigation title to 日程', () => {
   assert.deepEqual(h.navTitles, ['日程'])
   h.page.onUnload()
 })
+
+test('syncSchoolFromMine prefers last_synced_term over stale student.default_term', async () => {
+  const postedTerms = []
+  const h = harness(async (url, opts) => {
+    if (url === '/api/academic/binding/sync/tasks') {
+      postedTerms.push(opts.data.term)
+      return { id: 'job-new-term', state: 'succeeded', result: { schedule_id: 99, term: opts.data.term } }
+    }
+    return {}
+  })
+  h.storage.set('bound_student_sync', { last_synced_term: '2026-2027-1', last_synced_at: '2026-12-01T00:00:00Z' })
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2025-2026-1' } })
+
+  await h.page.syncSchoolFromMine()
+  assert.deepEqual(postedTerms, ['2026-2027-1'])
+  assert.deepEqual(h.loads, [99])
+})
+
+test('syncSchoolFromMine persists pending task id when POST resolves while hidden and resumes on return', async () => {
+  let resolvePost
+  const postPromise = new Promise(resolve => { resolvePost = resolve })
+  const calls = []
+  const h = harness(async (url, opts) => {
+    calls.push({ url, opts })
+    if (url === '/api/academic/binding/sync/tasks') return postPromise
+    if (url === '/api/academic/binding/sync/tasks/latest') return { task: { id: 'job-bg', state: 'running', phase: 'fetching' } }
+    if (url === '/api/academic/binding/sync/tasks/job-bg') return { id: 'job-bg', state: 'succeeded', result: { schedule_id: 77 } }
+    return {}
+  })
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' } })
+
+  const syncPromise = h.page.syncSchoolFromMine()
+  await Promise.resolve()
+  h.page.onHide()
+  resolvePost({ id: 'job-bg', state: 'queued' })
+  await syncPromise
+
+  assert.equal(h.storage.get('academic_pending_task_id'), 'job-bg')
+  assert.equal(h.hasTimers(), false)
+
+  h.page._schoolSyncHidden = false
+  await h.page.resumeSchoolSync()
+  assert.equal(h.page.data.schoolSyncing, true)
+  assert.equal(h.hasTimers(), true)
+
+  await h.tick()
+  assert.deepEqual(h.loads, [77])
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+  assert.equal(h.page.data.schoolSyncing, false)
+})
+
+test('resumeSchoolSync schedules retry on transient failure and recovers on next tick', async () => {
+  let latestAttempts = 0
+  const h = harness(async url => {
+    if (url === '/api/academic/binding/sync/tasks/latest') {
+      latestAttempts += 1
+      if (latestAttempts === 1) throw new Error('network timeout')
+      return { task: { id: 'job-retry', state: 'succeeded', result: { schedule_id: 88 } } }
+    }
+    return {}
+  })
+  h.storage.set('academic_pending_task_id', 'job-retry')
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' } })
+
+  await h.page.resumeSchoolSync()
+  assert.equal(latestAttempts, 1)
+  assert.equal(h.page.data.schoolSyncing, true)
+  assert.match(h.page.data.schoolSyncText, /重查/)
+  assert.equal(h.hasTimers(), true)
+
+  await h.tick()
+  assert.equal(latestAttempts, 2)
+  assert.deepEqual(h.loads, [88])
+  assert.equal(h.page.data.schoolSyncing, false)
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+})
+
+test('syncSchoolFromMine triggers immediate progress re-check after resumeSchoolSync fails', async () => {
+  let latestAttempts = 0
+  let postCount = 0
+  const h = harness(async url => {
+    if (url === '/api/academic/binding/sync/tasks') { postCount += 1; return {} }
+    if (url === '/api/academic/binding/sync/tasks/latest') {
+      latestAttempts += 1
+      if (latestAttempts === 1) throw new Error('network down')
+      return { task: { id: 'job-recheck', state: 'succeeded', result: { schedule_id: 66 } } }
+    }
+    return {}
+  })
+  h.storage.set('academic_pending_task_id', 'job-recheck')
+  h.page.setData({ boundStudent: { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' } })
+
+  await h.page.resumeSchoolSync()
+  assert.equal(h.page.data.schoolSyncing, true)
+
+  await h.page.syncSchoolFromMine()
+  assert.equal(postCount, 0)
+  assert.equal(latestAttempts, 2)
+  assert.deepEqual(h.loads, [66])
+  assert.equal(h.page.data.schoolSyncing, false)
+  assert.equal(h.storage.has('academic_pending_task_id'), false)
+})
+
+test('fetchBoundStudent resolving while syncSchoolFromMine POST is in flight does not clear syncing state', async () => {
+  let resolveBinding
+  let resolvePost
+  let markPostStarted
+  const bindingPromise = new Promise(resolve => { resolveBinding = resolve })
+  const postPromise = new Promise(resolve => { resolvePost = resolve })
+  const postStarted = new Promise(resolve => { markPostStarted = resolve })
+  const student = { id: 'stu-1', name: '谭锃', default_term: '2026-2027-1' }
+  const h = harness(async url => {
+    if (url === '/api/academic/binding') return bindingPromise
+    if (url === '/api/academic/binding/sync/tasks') {
+      markPostStarted()
+      return postPromise
+    }
+    return {}
+  })
+  h.page.setData({ boundStudent: student })
+
+  const fetchPromise = h.page.fetchBoundStudent()
+  const syncPromise = h.page.syncSchoolFromMine()
+  await postStarted
+  assert.equal(h.page.data.schoolSyncing, true)
+
+  resolveBinding({ student, last_synced_at: '2026-12-01T00:00:00Z', last_synced_term: '2026-2027-1' })
+  await fetchPromise
+  assert.equal(h.page.data.schoolSyncing, true)
+
+  resolvePost({ id: 'job-race', state: 'succeeded', result: { schedule_id: 55 } })
+  await syncPromise
+  assert.deepEqual(h.loads, [55])
+  assert.equal(h.page.data.schoolSyncing, false)
+})

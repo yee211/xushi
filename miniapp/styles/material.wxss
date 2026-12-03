@@ -1,0 +1,353 @@
+/* ===== Google Material Design 3 (Material You) 全局令牌与基础组件覆写 ===== */
+.theme-material {
+  font-family: "Google Sans", "Roboto", "HarmonyOS Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+
+  /* 语义与阴影令牌（日间默认） */
+  --md-error: #B3261E;
+  --md-on-error: #FFFFFF;
+  --md-error-container: #F9DEDC;
+  --md-on-error-container: #410E0B;
+  --md-success: #146C2E;
+  --md-success-container: #C4EED0;
+  --md-on-success-container: #072711;
+  --md-scrim: rgba(0, 0, 0, 0.32);
+  --md-elevation-1: 0 2rpx 6rpx rgba(0, 0, 0, 0.08), 0 1rpx 2rpx rgba(0, 0, 0, 0.12);
+  --md-elevation-2: 0 6rpx 14rpx rgba(0, 0, 0, 0.10), 0 2rpx 4rpx rgba(0, 0, 0, 0.12);
+  --md-elevation-3: 0 12rpx 28rpx rgba(0, 0, 0, 0.14), 0 4rpx 8rpx rgba(0, 0, 0, 0.12);
+
+  /* 默认回退色板：谷歌蓝 (Google Blue Light) */
+  --md-primary: #0B57D0;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #D3E3FD;
+  --md-on-primary-container: #041E49;
+  --md-secondary: #565F71;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #DBE2F9;
+  --md-on-secondary-container: #131C2B;
+  --md-tertiary: #00639B;
+  --md-tertiary-container: #CEE5FF;
+  --md-on-tertiary-container: #001D32;
+  --md-surface: #F8FAFD;
+  --md-surface-dim: #E0E5EC;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F0F4F9;
+  --md-surface-container: #EAEFF6;
+  --md-surface-container-high: #E3E9F2;
+  --md-surface-container-highest: #DCE3EE;
+  --md-on-surface: #1F1F1F;
+  --md-on-surface-variant: #444746;
+  --md-outline: #747775;
+  --md-outline-variant: #C4C7C5;
+
+  background-color: var(--md-surface);
+  background: var(--md-surface) !important;
+  color: var(--md-on-surface);
+}
+
+.theme-material.night {
+  --md-error: #F2B8B5;
+  --md-on-error: #601410;
+  --md-error-container: #7A2320;
+  --md-on-error-container: #F9DEDC;
+  --md-success: #6DD58C;
+  --md-success-container: #1B5E30;
+  --md-on-success-container: #C4EED0;
+  --md-scrim: rgba(0, 0, 0, 0.46);
+  --md-elevation-1: 0 2rpx 8rpx rgba(0, 0, 0, 0.28);
+  --md-elevation-2: 0 6rpx 16rpx rgba(0, 0, 0, 0.34);
+  --md-elevation-3: 0 14rpx 32rpx rgba(0, 0, 0, 0.42);
+
+  /* 默认回退色板：谷歌蓝 (Google Blue Soft Dark) */
+  --md-primary: #AECBFA;
+  --md-on-primary: #062E6F;
+  --md-primary-container: #1F4A8A;
+  --md-on-primary-container: #E4EEFF;
+  --md-secondary: #C5CEE3;
+  --md-on-secondary: #283141;
+  --md-secondary-container: #3E4A61;
+  --md-on-secondary-container: #E4ECFF;
+  --md-tertiary: #A1D1FF;
+  --md-tertiary-container: #125687;
+  --md-on-tertiary-container: #D8ECFF;
+  --md-surface: #1B1F27;
+  --md-surface-dim: #151820;
+  --md-surface-container-lowest: #151820;
+  --md-surface-container-low: #232833;
+  --md-surface-container: #292F3B;
+  --md-surface-container-high: #313846;
+  --md-surface-container-highest: #3B4354;
+  --md-on-surface: #EEF1F7;
+  --md-on-surface-variant: #C7CDD9;
+  --md-outline: #949BA8;
+  --md-outline-variant: #4D5463;
+}
+
+/* 1. 谷歌蓝 (Google Blue) */
+.theme-material.m3-blue {
+  --md-primary: #0B57D0;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #D3E3FD;
+  --md-on-primary-container: #041E49;
+  --md-secondary: #565F71;
+  --md-secondary-container: #DBE2F9;
+  --md-on-secondary-container: #131C2B;
+  --md-tertiary: #00639B;
+  --md-tertiary-container: #CEE5FF;
+  --md-on-tertiary-container: #001D32;
+  --md-surface: #F8FAFD;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F0F4F9;
+  --md-surface-container: #EAEFF6;
+  --md-surface-container-high: #E3E9F2;
+  --md-surface-container-highest: #DCE3EE;
+  --md-on-surface: #1F1F1F;
+  --md-on-surface-variant: #444746;
+  --md-outline: #747775;
+  --md-outline-variant: #C4C7C5;
+}
+.theme-material.m3-blue.night {
+  --md-primary: #AECBFA;
+  --md-on-primary: #062E6F;
+  --md-primary-container: #1F4A8A;
+  --md-on-primary-container: #E4EEFF;
+  --md-secondary: #C5CEE3;
+  --md-secondary-container: #3E4A61;
+  --md-on-secondary-container: #E4ECFF;
+  --md-tertiary: #A1D1FF;
+  --md-tertiary-container: #125687;
+  --md-on-tertiary-container: #D8ECFF;
+  --md-surface: #1B1F27;
+  --md-surface-container-lowest: #151820;
+  --md-surface-container-low: #232833;
+  --md-surface-container: #292F3B;
+  --md-surface-container-high: #313846;
+  --md-surface-container-highest: #3B4354;
+  --md-on-surface: #EEF1F7;
+  --md-on-surface-variant: #C7CDD9;
+  --md-outline: #949BA8;
+  --md-outline-variant: #4D5463;
+}
+
+/* 2. 鼠尾草绿 (Sage Green) */
+.theme-material.m3-sage {
+  --md-primary: #386A20;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #B7F397;
+  --md-on-primary-container: #072100;
+  --md-secondary: #55624C;
+  --md-secondary-container: #D9E7CB;
+  --md-on-secondary-container: #131F0D;
+  --md-tertiary: #386667;
+  --md-tertiary-container: #BBEBEC;
+  --md-on-tertiary-container: #002021;
+  --md-surface: #F7FAF2;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F1F5EC;
+  --md-surface-container: #EBEFE6;
+  --md-surface-container-high: #E5EAE0;
+  --md-surface-container-highest: #DFE4DA;
+  --md-on-surface: #191D17;
+  --md-on-surface-variant: #43483E;
+  --md-outline: #74796D;
+  --md-outline-variant: #C3C8BB;
+}
+.theme-material.m3-sage.night {
+  --md-primary: #A8DF8B;
+  --md-on-primary: #123800;
+  --md-primary-container: #2C5E14;
+  --md-on-primary-container: #D6F8C1;
+  --md-secondary: #C4D2B7;
+  --md-secondary-container: #43523B;
+  --md-on-secondary-container: #E1EED6;
+  --md-tertiary: #A9D6D7;
+  --md-tertiary-container: #26595A;
+  --md-on-tertiary-container: #CBF2F3;
+  --md-surface: #1B201A;
+  --md-surface-container-lowest: #151914;
+  --md-surface-container-low: #232922;
+  --md-surface-container: #293028;
+  --md-surface-container-high: #323A30;
+  --md-surface-container-highest: #3C453A;
+  --md-on-surface: #ECF0E8;
+  --md-on-surface-variant: #C7CFC2;
+  --md-outline: #949C8F;
+  --md-outline-variant: #4F574A;
+}
+
+/* 3. 薰衣草紫 (Lavender) */
+.theme-material.m3-lavender {
+  --md-primary: #6750A4;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #EADDFF;
+  --md-on-primary-container: #21005D;
+  --md-secondary: #625B71;
+  --md-secondary-container: #E8DEF8;
+  --md-on-secondary-container: #1D192B;
+  --md-tertiary: #7D5260;
+  --md-tertiary-container: #FFD8E4;
+  --md-on-tertiary-container: #31111D;
+  --md-surface: #FEF7FF;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F7F2FA;
+  --md-surface-container: #F3EDF7;
+  --md-surface-container-high: #ECE6F0;
+  --md-surface-container-highest: #E6E0E9;
+  --md-on-surface: #1D1B20;
+  --md-on-surface-variant: #49454F;
+  --md-outline: #79747E;
+  --md-outline-variant: #CAC4D0;
+}
+.theme-material.m3-lavender.night {
+  --md-primary: #D6C4FF;
+  --md-on-primary: #381E72;
+  --md-primary-container: #5B439B;
+  --md-on-primary-container: #EFE6FF;
+  --md-secondary: #D2C8E2;
+  --md-secondary-container: #504863;
+  --md-on-secondary-container: #ECE4FC;
+  --md-tertiary: #F3C1D0;
+  --md-tertiary-container: #6E4351;
+  --md-on-tertiary-container: #FFE0EA;
+  --md-surface: #1E1B24;
+  --md-surface-container-lowest: #18151E;
+  --md-surface-container-low: #272430;
+  --md-surface-container: #2E2A38;
+  --md-surface-container-high: #373243;
+  --md-surface-container-highest: #413C4F;
+  --md-on-surface: #F0ECF7;
+  --md-on-surface-variant: #CEC8DA;
+  --md-outline: #9A94A6;
+  --md-outline-variant: #554F61;
+}
+
+/* 4. 暖陶橙 (Terracotta) */
+.theme-material.m3-terracotta {
+  --md-primary: #9A4522;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #FFDBCE;
+  --md-on-primary-container: #380D00;
+  --md-secondary: #77574B;
+  --md-secondary-container: #F5DDD5;
+  --md-on-secondary-container: #2C160C;
+  --md-tertiary: #695E2F;
+  --md-tertiary-container: #F2E2A8;
+  --md-on-tertiary-container: #221B00;
+  --md-surface: #FFF8F6;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #FFF1EC;
+  --md-surface-container: #FCEAE4;
+  --md-surface-container-high: #F6E4DE;
+  --md-surface-container-highest: #F0DFD8;
+  --md-on-surface: #231916;
+  --md-on-surface-variant: #53433E;
+  --md-outline: #85736D;
+  --md-outline-variant: #D8C2BB;
+}
+.theme-material.m3-terracotta.night {
+  --md-primary: #FFBEA6;
+  --md-on-primary: #5B1B00;
+  --md-primary-container: #8C3B19;
+  --md-on-primary-container: #FFE4DA;
+  --md-secondary: #ECC5B9;
+  --md-secondary-container: #63463B;
+  --md-on-secondary-container: #FCE6DF;
+  --md-tertiary: #DDD09A;
+  --md-tertiary-container: #5D5223;
+  --md-on-tertiary-container: #F7E9B8;
+  --md-surface: #241B18;
+  --md-surface-container-lowest: #1D1513;
+  --md-surface-container-low: #2E2320;
+  --md-surface-container: #352925;
+  --md-surface-container-high: #3F322E;
+  --md-surface-container-highest: #493B36;
+  --md-on-surface: #F5EAE6;
+  --md-on-surface-variant: #D9C7C1;
+  --md-outline: #A6948E;
+  --md-outline-variant: #5E4E49;
+}
+
+/* 5. 樱花粉 (Sakura Pink) */
+.theme-material.m3-pink {
+  --md-primary: #B33B6B;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #FFD9E3;
+  --md-on-primary-container: #3E001E;
+  --md-secondary: #74565F;
+  --md-secondary-container: #FFD9E3;
+  --md-on-secondary-container: #2B151C;
+  --md-tertiary: #7C5635;
+  --md-tertiary-container: #FFDCC2;
+  --md-on-tertiary-container: #2E1500;
+  --md-surface: #FFF8F8;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #FFF0F2;
+  --md-surface-container: #FCEAEF;
+  --md-surface-container-high: #F6E4E9;
+  --md-surface-container-highest: #F0DFE3;
+  --md-on-surface: #22191C;
+  --md-on-surface-variant: #514347;
+  --md-outline: #837377;
+  --md-outline-variant: #D5C2C6;
+}
+.theme-material.m3-pink.night {
+  --md-primary: #FFBACF;
+  --md-on-primary: #650735;
+  --md-primary-container: #9A2A59;
+  --md-on-primary-container: #FFE3EC;
+  --md-secondary: #E8C5CF;
+  --md-secondary-container: #63444E;
+  --md-on-secondary-container: #FDE3EC;
+  --md-tertiary: #F3C69E;
+  --md-tertiary-container: #6D4827;
+  --md-on-tertiary-container: #FFE4CE;
+  --md-surface: #231A1E;
+  --md-surface-container-lowest: #1C1418;
+  --md-surface-container-low: #2D2227;
+  --md-surface-container: #34282E;
+  --md-surface-container-high: #3E3037;
+  --md-surface-container-highest: #483941;
+  --md-on-surface: #F5E9EE;
+  --md-on-surface-variant: #DAC7CE;
+  --md-outline: #A6939A;
+  --md-outline-variant: #5E4D54;
+}
+
+/* M3 基础卡片与按钮覆盖（去除毛玻璃折射与模糊） */
+.theme-material .card {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--md-on-surface);
+}
+
+.theme-material .btn {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  font-weight: 600;
+}
+
+.theme-material button.btn.primary,
+.theme-material .btn.primary {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.theme-material button.btn[disabled],
+.theme-material .btn[disabled],
+.theme-material button.btn.primary[disabled],
+.theme-material .btn.primary[disabled] {
+  background: var(--md-surface-container-highest) !important;
+  color: var(--md-outline) !important;
+  border: none !important;
+  box-shadow: none !important;
+  opacity: 0.68 !important;
+}

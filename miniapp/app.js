@@ -2,9 +2,38 @@ const { apiBaseUrl, devLogin } = require('./config')
 // 实时日志用于上线后排障：只记录 JS 异常与未处理的 Promise 拒绝，可在小程序后台「开发管理-运行时日志」查看
 const logger = wx.getRealtimeLogManager ? wx.getRealtimeLogManager() : null
 
+const VALID_UI_STYLES = ['glass', 'material']
+const VALID_MATERIAL_COLORS = ['blue', 'sage', 'lavender', 'terracotta', 'pink']
+const MATERIAL_NAV_COLORS = {
+  blue: { light: '#F8FAFD', dark: '#1B1F27' },
+  sage: { light: '#F7FAF2', dark: '#1B201A' },
+  lavender: { light: '#FEF7FF', dark: '#1E1B24' },
+  terracotta: { light: '#FFF8F6', dark: '#241B18' },
+  pink: { light: '#FFF8F8', dark: '#231A1E' },
+}
+
 App({
   onLaunch() {
     this.checkAppUpdate()
+  },
+  getThemeState() {
+    const read = key => (typeof wx !== 'undefined' && wx.getStorageSync ? wx.getStorageSync(key) : '')
+    const rawStyle = read('ui_style')
+    const rawColor = read('material_color')
+    return {
+      nightMode: read('night_mode') === true,
+      backgroundPath: read('schedule_background') || '',
+      uiStyle: VALID_UI_STYLES.includes(rawStyle) ? rawStyle : 'glass',
+      materialColor: VALID_MATERIAL_COLORS.includes(rawColor) ? rawColor : 'blue',
+    }
+  },
+  getNavBarConfig({ nightMode = false, uiStyle = 'glass', materialColor = 'blue' } = {}) {
+    const frontColor = nightMode ? '#ffffff' : '#000000'
+    if (uiStyle === 'material') {
+      const palette = MATERIAL_NAV_COLORS[materialColor] || MATERIAL_NAV_COLORS.blue
+      return { frontColor, backgroundColor: nightMode ? palette.dark : palette.light }
+    }
+    return { frontColor, backgroundColor: nightMode ? '#0b1220' : '#f3f6fb' }
   },
   checkAppUpdate() {
     if (typeof wx === 'undefined' || !wx.getUpdateManager) return

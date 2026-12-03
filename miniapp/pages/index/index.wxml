@@ -1,7 +1,9 @@
-<view class="page-root has-wallpaper {{nightMode ? 'night' : ''}} {{backgroundPath ? '' : 'default-wallpaper'}}">
-  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
-  <view class="page-wallpaper-tint"></view>
-  <view class="page-wallpaper-bottom-fade" aria-hidden="true"></view>
+<view class="page-root {{uiStyle === 'material' ? 'theme-material m3-' + materialColor : 'has-wallpaper'}} {{nightMode ? 'night' : ''}} {{uiStyle !== 'material' && !backgroundPath ? 'default-wallpaper' : ''}}">
+  <block wx:if="{{uiStyle !== 'material'}}">
+    <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
+    <view class="page-wallpaper-tint"></view>
+    <view class="page-wallpaper-bottom-fade" aria-hidden="true"></view>
+  </block>
   <scroll-view class="page-scroll {{currentTab === 'home' ? '' : 'page-scroll-hidden'}}" scroll-y enhanced show-scrollbar="{{false}}" refresher-enabled refresher-default-style="{{nightMode ? 'white' : 'black'}}" refresher-background="transparent" refresher-triggered="{{refreshing}}" bindrefresherrefresh="onRefresh">
     <view class="page-content">
     <view class="control-wrap" wx:if="{{schedule}}">
@@ -128,7 +130,7 @@
               <view class="grid-cell" wx:for="{{shownSections}}" wx:for-item="section" wx:key="number"></view>
             </view>
             <view class="course-slot" wx:for="{{gridCourses}}" wx:key="id" style="{{item.slotStyle}}">
-              <view class="grid-course {{item.isNow ? 'is-now' : ''}}" data-course="{{item}}" hover-class="course-pressed" hover-start-time="0" bindtap="openCourseDetail" style="{{item.jellyStyle}}">
+              <view class="grid-course {{item.isNow ? 'is-now' : ''}}" data-course="{{item}}" hover-class="course-pressed" hover-start-time="0" bindtap="openCourseDetail" style="{{uiStyle === 'material' ? (nightMode ? item.materialDarkStyle : item.materialLightStyle) : item.jellyStyle}}">
                 <text class="live-dot" wx:if="{{item.isNow}}"></text>
                 <text class="adjusted-tag" wx:if="{{item.adjusted}}">调</text>
                 <text class="grid-course-name" style="{{item.nameStyle}}">{{item.name}}</text>
@@ -210,7 +212,7 @@
       <view class="daily-list" wx:else>
         <view class="daily-lesson {{item.status ? 'is-' + item.status : ''}} {{item.status === 'ended' ? 'ended' : ''}} {{item.isImminent ? 'is-imminent' : ''}}" wx:for="{{dailyCourses}}" wx:key="agendaKey">
           <view class="daily-time"><text class="daily-start-time">{{item.startTime}}</text><text class="daily-end-time">{{item.endTime}}</text><view class="daily-time-node" wx:if="{{item.status === 'now' || item.status === 'break'}}"></view><view class="daily-time-line"></view></view>
-          <view class="daily-course {{item.status === 'now' ? 'is-now' : ''}} {{item.status === 'break' ? 'is-break' : ''}} {{item.isImminent ? 'is-imminent' : ''}}" style="{{item.jellyStyle}}" data-course="{{item}}" bindtap="openCourseDetail" hover-class="course-pressed">
+          <view class="daily-course {{item.status === 'now' ? 'is-now' : ''}} {{item.status === 'break' ? 'is-break' : ''}} {{item.isImminent ? 'is-imminent' : ''}}" style="{{uiStyle === 'material' ? (nightMode ? item.materialDarkStyle : item.materialLightStyle) : item.jellyStyle}}" data-course="{{item}}" bindtap="openCourseDetail" hover-class="course-pressed">
             <view class="daily-course-top"><text class="daily-section">{{item.sectionText}}</text><view class="daily-status {{item.status}} {{item.isImminent ? 'imminent' : ''}}" wx:if="{{item.statusText}}"><view class="daily-status-dot" wx:if="{{item.status === 'now' || item.status === 'break' || item.isImminent}}"></view><text>{{item.statusText}}</text></view></view>
             <text class="daily-course-name">{{item.name}}</text>
             <view class="daily-course-bottom">
@@ -308,7 +310,7 @@
         </view>
         <view class="service-text-col">
           <text class="service-title">外观与主题</text>
-          <text class="service-desc">点击更换背景 · 右侧快捷切换日/夜</text>
+          <text class="service-desc">{{themeSummary}} · 点击自定义外观</text>
         </view>
         <view class="service-right-group">
           <view class="service-tag tag-amber theme-quick-toggle" hover-class="week-chip-hover" hover-stop-propagation="{{true}}" catchtap="toggleNightMode">
@@ -452,6 +454,99 @@
     <view class="dialog-actions">
       <button class="btn dialog-cancel" bindtap="onPrivacyDisagree">拒绝</button>
       <button id="privacy-agree-btn" class="btn primary dialog-submit" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="onPrivacyAgree">同意并继续</button>
+    </view>
+  </view>
+</view>
+
+<!-- 外观与主题设置抽屉 -->
+<view class="mask {{nightMode ? 'night' : ''}}" wx:if="{{themeOpen}}" catchtouchmove="noop" bindtap="closeThemeSheet">
+  <view class="dialog theme-dialog" catchtap="noop">
+    <view class="dialog-handle"></view>
+    <text class="dialog-eyebrow">外观与主题</text>
+    <text class="dialog-title">界面风格与色彩</text>
+
+    <scroll-view class="theme-dialog-scroll" scroll-y enhanced show-scrollbar="{{false}}">
+      <view class="theme-section">
+        <text class="theme-section-label">界面风格</text>
+        <view class="theme-style-grid">
+          <view class="theme-style-card {{uiStyle !== 'material' ? 'active' : ''}}" data-style="glass" bindtap="selectUiStyle">
+            <view class="style-preview style-preview-glass">
+              <view class="preview-pill"></view>
+              <view class="preview-blocks">
+                <view class="preview-block glass-a"></view>
+                <view class="preview-block glass-b"></view>
+              </view>
+              <view class="preview-dock preview-dock-glass"></view>
+            </view>
+            <view class="theme-style-info">
+              <view class="theme-style-name-row">
+                <text class="theme-style-name">液态玻璃</text>
+                <text class="theme-style-check" wx:if="{{uiStyle !== 'material'}}">✓</text>
+              </view>
+              <text class="theme-style-sub">壁纸透传 · 琉璃质感</text>
+            </view>
+          </view>
+
+          <view class="theme-style-card {{uiStyle === 'material' ? 'active' : ''}}" data-style="material" bindtap="selectUiStyle">
+            <view class="style-preview style-preview-material">
+              <view class="preview-pill preview-pill-m3"></view>
+              <view class="preview-blocks">
+                <view class="preview-block m3-a"></view>
+                <view class="preview-block m3-b"></view>
+              </view>
+              <view class="preview-dock preview-dock-m3">
+                <view class="preview-dock-ind"></view>
+              </view>
+            </view>
+            <view class="theme-style-info">
+              <view class="theme-style-name-row">
+                <text class="theme-style-name">Material 3</text>
+                <text class="theme-style-check" wx:if="{{uiStyle === 'material'}}">✓</text>
+              </view>
+              <text class="theme-style-sub">谷歌色彩 · 实色分层</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="theme-section" wx:if="{{uiStyle === 'material'}}">
+        <text class="theme-section-label">Material You 主题色</text>
+        <view class="theme-palette-grid">
+          <view class="theme-palette-item {{materialColor === item.id ? 'active' : ''}}" wx:for="{{materialColors}}" wx:key="id" data-color="{{item.id}}" bindtap="selectMaterialColor">
+            <view class="theme-swatch" style="background:linear-gradient(135deg, {{item.primary}} 50%, {{item.container}} 50%);">
+              <text class="theme-swatch-check" wx:if="{{materialColor === item.id}}">✓</text>
+            </view>
+            <text class="theme-palette-name">{{item.name}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="theme-section">
+        <text class="theme-section-label">明暗模式</text>
+        <view class="theme-mode-segment">
+          <view class="theme-mode-option {{!nightMode ? 'active' : ''}}" data-night="false" bindtap="setNightModeChoice">
+            <text>日间模式</text>
+          </view>
+          <view class="theme-mode-option {{nightMode ? 'active' : ''}}" data-night="true" bindtap="setNightModeChoice">
+            <text>夜间模式</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="theme-section">
+        <text class="theme-section-label">课表背景</text>
+        <view class="theme-bg-row" wx:if="{{uiStyle !== 'material'}}" hover-class="mine-service-item-hover" bindtap="chooseBackgroundFromSheet">
+          <text class="theme-bg-label">课表背景壁纸</text>
+          <text class="theme-bg-value">{{backgroundPath ? '自定义壁纸 ›' : '默认壁纸 ›'}}</text>
+        </view>
+        <view class="theme-bg-note" wx:else>
+          <text>Material 3 模式使用纯净色调表面，切回液态玻璃时自动恢复壁纸。</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="dialog-actions">
+      <button class="btn primary theme-done-btn" bindtap="closeThemeSheet">完成</button>
     </view>
   </view>
 </view>

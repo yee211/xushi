@@ -250,3 +250,109 @@ button.verify-button[disabled],
   from { opacity:0; transform:scale(.92); }
   to { opacity:1; transform:scale(1); }
 }
+
+/* ===== Material Design 3 样式覆写 ===== */
+.page.theme-material {
+  background: var(--md-surface) !important;
+  color: var(--md-on-surface);
+}
+.theme-material .spark {
+  border-radius: 50%;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: none;
+}
+.theme-material .title,
+.theme-material .status-title {
+  color: var(--md-on-surface);
+}
+.theme-material .subtitle,
+.theme-material .description,
+.theme-material .qr-tip,
+.theme-material .qr-hint,
+.theme-material .agent-footnote {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .status-dot {
+  background: var(--md-success);
+  box-shadow: 0 0 0 8rpx var(--md-success-container);
+}
+.theme-material .status-dot.off {
+  background: var(--md-outline);
+  box-shadow: 0 0 0 8rpx var(--md-surface-container-highest);
+}
+.theme-material button.button.primary,
+.theme-material .button.primary,
+.theme-material button.verify-button,
+.theme-material .verify-button {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material button.button.primary[disabled],
+.theme-material .button.primary[disabled],
+.theme-material button.verify-button[disabled],
+.theme-material .verify-button[disabled] {
+  background: var(--md-surface-container-highest) !important;
+  color: var(--md-outline) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .button.secondary {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+.theme-material .button.danger {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+.theme-material .qr-image {
+  background: #ffffff;
+  border: 1.5rpx solid var(--md-outline-variant);
+  box-shadow: none;
+}
+.theme-material .verify-input {
+  background: var(--md-surface-container-lowest);
+  border: 2rpx solid var(--md-outline-variant);
+  box-shadow: none;
+  color: var(--md-on-surface);
+}
+.theme-material.night .verify-input {
+  background: var(--md-surface-container-high);
+}
+.theme-material .confirm-mask {
+  background: var(--md-scrim) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .confirm-dialog {
+  background: var(--md-surface-container-high) !important;
+  border: none !important;
+  border-radius: 48rpx !important;
+  box-shadow: var(--md-elevation-3) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .confirm-title { color: var(--md-on-surface); }
+.theme-material .confirm-content { color: var(--md-on-surface-variant); }
+.theme-material .confirm-btn-cancel {
+  background: transparent !important;
+  color: var(--md-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .confirm-btn-primary {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  border-radius: 9999rpx !important;
+  box-shadow: none !important;
+}
+.theme-material .confirm-btn-danger {
+  background: var(--md-error) !important;
+  color: var(--md-on-error) !important;
+  border: none !important;
+  border-radius: 9999rpx !important;
+  box-shadow: none !important;
+}

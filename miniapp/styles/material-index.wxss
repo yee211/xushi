@@ -1,0 +1,915 @@
+/* ===== Material Design 3 (Material You) 主页全量样式覆写 ===== */
+.page-root.theme-material {
+  background: var(--md-surface) !important;
+  color: var(--md-on-surface);
+  --hairline: var(--md-outline-variant);
+}
+
+.theme-material .page-content {
+  background: transparent;
+  padding-bottom: calc(168rpx + env(safe-area-inset-bottom));
+}
+
+.theme-material .bottom-safe {
+  height: calc(148rpx + env(safe-area-inset-bottom));
+}
+
+/* 顶部学期与周次控制栏：M3 Surface Container Low 扁平大圆角卡片 */
+.theme-material .control-card {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .control-card::before {
+  display: none;
+}
+.theme-material .term-title-text {
+  color: var(--md-on-surface);
+}
+.theme-material .term-chevron {
+  color: var(--md-primary);
+  opacity: 1;
+}
+.theme-material .week-stepper {
+  background: var(--md-surface-container-high);
+  border-radius: 9999rpx;
+  padding: 4rpx 6rpx;
+}
+.theme-material .week-step-btn {
+  width: 48rpx;
+  height: 58rpx;
+  color: var(--md-on-surface-variant);
+  opacity: 1;
+}
+.theme-material .week-chip {
+  min-height: 58rpx;
+  padding: 0 16rpx;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .week-chip-text {
+  color: var(--md-on-surface);
+}
+.theme-material .week-chip-arrow {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .week-chip-badge {
+  background: var(--md-primary-container);
+  border: none;
+  color: var(--md-on-primary-container);
+}
+.theme-material .week-chip-badge.back {
+  background: var(--md-primary);
+  border: none;
+  color: var(--md-on-primary);
+}
+
+/* 周数选择器弹层：M3 Elevated Surface Container High */
+.theme-material .week-panel {
+  background: var(--md-surface-container-high) !important;
+  border: 1rpx solid var(--md-outline-variant) !important;
+  border-radius: 28rpx;
+  box-shadow: var(--md-elevation-3) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .week-panel-title {
+  color: var(--md-on-surface);
+}
+.theme-material .week-panel-title text + text {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .back-now {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: none;
+  box-shadow: none;
+}
+.theme-material .week-option-card {
+  background: var(--md-surface-container-lowest);
+  border: 1rpx solid var(--md-outline-variant);
+  border-radius: 20rpx;
+  box-shadow: none;
+}
+.theme-material.night .week-option-card {
+  background: var(--md-surface-container);
+}
+.theme-material .week-option-title {
+  color: var(--md-on-surface);
+}
+.theme-material .week-option-range {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .week-option-card.selected {
+  background: var(--md-primary) !important;
+  border-color: var(--md-primary) !important;
+  box-shadow: none !important;
+}
+.theme-material .week-option-card.selected .week-option-title,
+.theme-material .week-option-card.selected .week-option-range {
+  color: var(--md-on-primary) !important;
+}
+
+/* 同学课表提示横幅与同步条 */
+.theme-material .other-banner,
+.theme-material .other-sync-status {
+  background: var(--md-secondary-container) !important;
+  color: var(--md-on-secondary-container);
+  border: none !important;
+  border-radius: 24rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .other-banner-name,
+.theme-material .other-sync-text {
+  color: var(--md-on-secondary-container);
+}
+.theme-material .other-banner-tag {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  border: none;
+}
+.theme-material .other-banner-btn {
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  border: none;
+}
+.theme-material.night .other-banner-btn {
+  background: var(--md-surface-container-high);
+}
+.theme-material .other-banner-btn.primary {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border: none;
+}
+
+/* 课表网格：Google Calendar 干净实色网格 */
+.theme-material .timetable {
+  background: var(--md-surface-container-lowest) !important;
+  border: 1.5rpx solid var(--md-outline-variant) !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--md-on-surface);
+}
+.theme-material.night .timetable {
+  background: var(--md-surface-container-low) !important;
+}
+.theme-material .table-header {
+  background: var(--md-surface-container-low) !important;
+  border-bottom: 1rpx solid var(--md-outline-variant) !important;
+  box-shadow: none !important;
+  color: var(--md-on-surface-variant);
+}
+.theme-material .section-head {
+  border-right-color: var(--md-outline-variant);
+}
+.theme-material .section-head text:first-child {
+  color: var(--md-on-surface);
+}
+.theme-material .section-head text:last-child {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .day-head {
+  border-right-color: var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+}
+.theme-material .head-date {
+  color: var(--md-on-surface);
+}
+.theme-material .head-day {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .day-head.today {
+  background: var(--md-primary-container) !important;
+  box-shadow: none !important;
+}
+.theme-material .day-head.today .head-date,
+.theme-material .day-head.today .head-day {
+  color: var(--md-on-primary-container) !important;
+  text-shadow: none !important;
+}
+.theme-material .section-column {
+  background: var(--md-surface-container-low) !important;
+}
+.theme-material .section-cell {
+  border-color: var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+}
+.theme-material .section-number {
+  color: var(--md-on-surface);
+}
+.theme-material .section-time {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .section-cell.current {
+  background: var(--md-primary-container);
+  box-shadow: inset 6rpx 0 0 var(--md-primary);
+}
+.theme-material .section-cell.current .section-number,
+.theme-material .section-cell.current .section-time {
+  color: var(--md-on-primary-container);
+}
+.theme-material .section-cell.next {
+  box-shadow: inset 4rpx 0 0 var(--md-primary);
+}
+.theme-material .section-cell.next .section-number {
+  color: var(--md-primary);
+}
+.theme-material .grid-cell {
+  background: transparent !important;
+  border-right: 1rpx solid var(--md-outline-variant);
+  border-bottom: 1rpx solid var(--md-outline-variant);
+  opacity: 0.45;
+}
+.theme-material.night .grid-cell {
+  opacity: 0.62;
+}
+.theme-material .grid-course {
+  border-radius: 16rpx;
+  border-width: 1rpx;
+  border-left-width: 6rpx;
+  border-style: solid;
+  box-shadow: none !important;
+}
+.theme-material .grid-course.is-now {
+  border: 2.5rpx solid var(--md-primary) !important;
+  border-left-width: 6rpx !important;
+  box-shadow: var(--md-elevation-1) !important;
+}
+.theme-material .grid-course-name,
+.theme-material .grid-course-meta {
+  text-shadow: none !important;
+  color: inherit;
+}
+.theme-material .live-dot {
+  background: var(--md-primary);
+  box-shadow: 0 0 0 4rpx rgba(255, 255, 255, 0.72);
+}
+.theme-material .adjusted-tag {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+.theme-material .no-course {
+  background: var(--md-surface-container-high);
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--md-on-surface-variant);
+}
+
+/* 空状态卡片与加载条 */
+.theme-material .loading-card {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .empty {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .empty-icon-box {
+  background: var(--md-primary-container);
+  border: none;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.theme-material .empty-icon-box .ui-icon {
+  color: var(--md-on-primary-container);
+}
+.theme-material .empty-title {
+  color: var(--md-on-surface);
+}
+.theme-material .empty-desc {
+  color: var(--md-on-surface-variant);
+}
+.theme-material button.empty-button,
+.theme-material .empty-button {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .empty-import-link,
+.theme-material .other-empty-back {
+  color: var(--md-primary);
+}
+
+/* 日程 (Daily Agenda) M3 样式 */
+.theme-material .daily-page-content {
+  padding-bottom: calc(168rpx + env(safe-area-inset-bottom));
+}
+.theme-material .daily-header {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--md-on-surface);
+  text-shadow: none;
+}
+.theme-material .daily-date-title {
+  color: var(--md-on-surface);
+}
+.theme-material .daily-weekday,
+.theme-material .daily-subtitle,
+.theme-material .daily-schedule-name {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .daily-today-button {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: none;
+}
+.theme-material .daily-today-label {
+  color: var(--md-primary);
+}
+.theme-material .daily-day {
+  color: var(--md-on-surface-variant);
+  border: none;
+  border-radius: 24rpx;
+}
+.theme-material .daily-day-number {
+  color: var(--md-on-surface);
+}
+.theme-material .daily-day.month-start .daily-day-name,
+.theme-material .daily-day.today .daily-day-number {
+  color: var(--md-primary);
+}
+.theme-material .daily-day.selected {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  box-shadow: none !important;
+}
+.theme-material .daily-day.selected .daily-day-name,
+.theme-material .daily-day.selected .daily-day-number,
+.theme-material .daily-day.selected.month-start .daily-day-name {
+  color: var(--md-on-primary) !important;
+}
+.theme-material .daily-summary {
+  color: var(--md-on-surface);
+  text-shadow: none;
+}
+.theme-material .daily-remaining {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .daily-live-banner {
+  background: var(--md-primary-container) !important;
+  color: var(--md-on-primary-container) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+.theme-material .daily-live-banner.break {
+  background: var(--md-tertiary-container) !important;
+  color: var(--md-on-tertiary-container) !important;
+}
+.theme-material .daily-live-banner.done {
+  background: var(--md-success-container) !important;
+  color: var(--md-on-success-container) !important;
+}
+.theme-material .daily-live-badge {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  border: none;
+}
+.theme-material .daily-live-banner.break .daily-live-badge {
+  background: var(--md-tertiary);
+  color: var(--md-on-primary);
+}
+.theme-material .daily-live-banner.done .daily-live-badge {
+  background: var(--md-success);
+  color: var(--md-on-primary);
+}
+.theme-material .daily-live-track {
+  background: rgba(0, 0, 0, 0.12);
+}
+.theme-material.night .daily-live-track {
+  background: rgba(255, 255, 255, 0.22);
+}
+.theme-material .daily-live-fill {
+  background: var(--md-primary);
+}
+.theme-material .daily-time {
+  color: var(--md-on-surface);
+  text-shadow: none;
+}
+.theme-material .daily-end-time {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .daily-lesson.is-now .daily-start-time {
+  color: var(--md-primary);
+}
+.theme-material .daily-time-node {
+  background: var(--md-primary);
+  box-shadow: 0 0 0 4rpx var(--md-primary-container);
+}
+.theme-material .daily-time-line {
+  background: var(--md-outline-variant);
+  opacity: 0.85;
+}
+.theme-material .daily-course {
+  border-radius: 24rpx;
+  border-width: 1rpx;
+  border-left-width: 8rpx;
+  border-style: solid;
+  box-shadow: none !important;
+}
+.theme-material .daily-course.is-now {
+  border: 2.5rpx solid var(--md-primary) !important;
+  border-left-width: 8rpx !important;
+  box-shadow: var(--md-elevation-2) !important;
+  animation: none !important;
+}
+.theme-material .daily-course.is-break {
+  border-color: var(--md-tertiary) !important;
+  box-shadow: var(--md-elevation-1) !important;
+}
+.theme-material .daily-status {
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+}
+.theme-material.night .daily-status {
+  background: var(--md-surface-container-high);
+}
+.theme-material .daily-status.now,
+.theme-material .daily-status.next.imminent {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+.theme-material .daily-adjusted {
+  border-color: currentColor;
+  opacity: 0.78;
+}
+.theme-material .daily-progress-row {
+  border-top-color: rgba(0, 0, 0, 0.10);
+}
+.theme-material.night .daily-progress-row {
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+.theme-material .daily-progress-track {
+  background: rgba(0, 0, 0, 0.12);
+}
+.theme-material.night .daily-progress-track {
+  background: rgba(255, 255, 255, 0.22);
+}
+.theme-material .daily-progress-fill {
+  background: var(--md-primary);
+}
+.theme-material .daily-progress-hint {
+  color: inherit;
+}
+.theme-material .daily-empty-card {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .daily-empty-badge {
+  background: var(--md-primary-container);
+  border: none;
+  box-shadow: none;
+  color: var(--md-on-primary-container);
+}
+.theme-material .daily-empty-title {
+  color: var(--md-on-surface);
+  text-shadow: none;
+}
+.theme-material .daily-empty-desc {
+  color: var(--md-on-surface-variant);
+  text-shadow: none;
+}
+.theme-material .daily-empty-btn {
+  background: var(--md-secondary-container);
+  border: none;
+  box-shadow: none;
+  color: var(--md-on-secondary-container);
+  text-shadow: none;
+}
+.theme-material .daily-empty-btn.primary {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+/* 我的 (Mine) M3 样式 */
+.theme-material .mine-page-content {
+  padding-bottom: calc(168rpx + env(safe-area-inset-bottom));
+}
+.theme-material .mine-user-card {
+  background: var(--md-primary-container) !important;
+  border: none !important;
+  border-radius: 32rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--md-on-primary-container);
+}
+.theme-material .mine-user-card-hover {
+  opacity: 0.92;
+}
+.theme-material .mine-user-avatar,
+.theme-material .mine-user-avatar.bound {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .mine-user-display-name {
+  color: var(--md-on-primary-container);
+}
+.theme-material .user-status-chip {
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  border: none;
+}
+.theme-material.night .user-status-chip {
+  background: var(--md-surface-container-high);
+}
+.theme-material .mine-user-footer {
+  border-top-color: rgba(0, 0, 0, 0.10);
+}
+.theme-material.night .mine-user-footer {
+  border-top-color: rgba(255, 255, 255, 0.14);
+}
+.theme-material .mine-sync-text {
+  color: var(--md-on-primary-container);
+  opacity: 0.85;
+}
+.theme-material .mine-user-sync-btn,
+.theme-material .mine-user-action-arrow {
+  background: var(--md-surface-container-lowest);
+  color: var(--md-primary);
+  border: none;
+  box-shadow: none;
+}
+.theme-material.night .mine-user-sync-btn,
+.theme-material.night .mine-user-action-arrow {
+  background: var(--md-surface-container-high);
+  color: var(--md-primary);
+}
+.theme-material .action-arrow-text,
+.theme-material .action-arrow-glyph {
+  color: var(--md-primary);
+}
+.theme-material .mine-service-item {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 28rpx;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .mine-service-item-hover {
+  background: var(--md-surface-container-high) !important;
+  opacity: 1;
+}
+.theme-material .service-icon-box {
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 50%;
+  background: var(--md-secondary-container) !important;
+  color: var(--md-on-secondary-container) !important;
+}
+.theme-material .service-title {
+  color: var(--md-on-surface);
+}
+.theme-material .service-desc {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .service-tag {
+  background: var(--md-surface-container-highest) !important;
+  color: var(--md-on-surface-variant) !important;
+  border: none !important;
+}
+.theme-material .theme-quick-toggle {
+  background: var(--md-primary-container) !important;
+  color: var(--md-on-primary-container) !important;
+  border: none !important;
+}
+.theme-material .service-arrow {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .mine-footer-link {
+  color: var(--md-primary);
+}
+
+/* 底部导航栏：标准 M3 Docked Navigation Bar + 药丸指示器 */
+.theme-material .action-dock.tab-dock {
+  position: fixed;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-top: 1rpx solid var(--md-outline-variant) !important;
+  background: var(--md-surface-container) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom)) !important;
+  gap: 0 !important;
+}
+.theme-material .action-dock::before,
+.theme-material .dock-sheen,
+.theme-material .tab-active-dot {
+  display: none !important;
+}
+.theme-material .tab-dock-item {
+  height: auto !important;
+  padding: 4rpx 0 !important;
+  gap: 6rpx;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--md-on-surface-variant) !important;
+}
+.theme-material .tab-icon-wrap {
+  width: 116rpx;
+  height: 58rpx;
+  border-radius: 9999rpx;
+  transition: background-color .2s cubic-bezier(.2, 0, 0, 1);
+}
+.theme-material .tab-dock-item.active {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--md-on-surface) !important;
+}
+.theme-material .tab-dock-item.active .tab-icon-wrap {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+.theme-material .tab-dock-item .dock-label {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: var(--md-on-surface-variant);
+  margin-top: 2rpx;
+}
+.theme-material .tab-dock-item.active .dock-label {
+  color: var(--md-on-surface);
+  font-weight: 750;
+}
+
+/* 弹窗、Bottom Sheet、确认对话框、ActionSheet、外观抽屉 */
+.theme-material .mask,
+.theme-material .confirm-mask,
+.theme-material .actionsheet-mask {
+  background: var(--md-scrim) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .dialog,
+.theme-material .actionsheet-dialog {
+  background: var(--md-surface-container-low) !important;
+  border: none !important;
+  border-radius: 44rpx 44rpx 0 0 !important;
+  box-shadow: var(--md-elevation-3) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .dialog-handle,
+.theme-material .actionsheet-handle {
+  width: 64rpx;
+  height: 8rpx;
+  background: var(--md-outline-variant);
+}
+.theme-material .dialog-eyebrow {
+  color: var(--md-primary);
+}
+.theme-material .dialog-title,
+.theme-material .detail-title {
+  color: var(--md-on-surface);
+}
+.theme-material .term-field-label,
+.theme-material .date-label,
+.theme-material .privacy-text {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .privacy-link {
+  color: var(--md-primary);
+}
+.theme-material .term-input,
+.theme-material .date-row {
+  background: var(--md-surface-container-lowest);
+  border: 1.5rpx solid var(--md-outline-variant);
+  box-shadow: none;
+  color: var(--md-on-surface);
+}
+.theme-material.night .term-input,
+.theme-material.night .date-row {
+  background: var(--md-surface-container-high);
+}
+.theme-material .date-value,
+.theme-material .week-input {
+  color: var(--md-on-surface);
+}
+.theme-material .detail-list {
+  background: var(--md-surface-container);
+  border: 1rpx solid var(--md-outline-variant);
+  box-shadow: none;
+}
+.theme-material .detail-item {
+  background: transparent;
+  border-color: var(--md-outline-variant);
+}
+.theme-material .detail-item text:first-child {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .detail-item text:last-child {
+  color: var(--md-on-surface);
+}
+.theme-material .dialog .btn,
+.theme-material .dialog .dialog-cancel,
+.theme-material .semester-btn-cancel {
+  background: var(--md-secondary-container) !important;
+  color: var(--md-on-secondary-container) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .dialog .btn.primary,
+.theme-material .dialog .dialog-submit,
+.theme-material .semester-btn-save {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .dialog .btn.primary[disabled],
+.theme-material .dialog .dialog-submit[disabled],
+.theme-material .semester-btn-save[disabled] {
+  background: var(--md-surface-container-highest) !important;
+  color: var(--md-outline) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .semester-btn-delete {
+  background: var(--md-error-container) !important;
+  color: var(--md-on-error-container) !important;
+  border: none !important;
+}
+.theme-material .calculate-button {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: none;
+}
+.theme-material .excel-pick-card {
+  background: var(--md-surface-container);
+  border: 2rpx dashed var(--md-outline);
+  box-shadow: none;
+}
+.theme-material .excel-pick-icon {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  box-shadow: none;
+}
+.theme-material .excel-pick-title {
+  color: var(--md-primary);
+}
+.theme-material .excel-pick-desc {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .excel-file-card {
+  background: var(--md-surface-container);
+  border-color: var(--md-outline-variant);
+  box-shadow: none;
+}
+.theme-material .filename-text {
+  color: var(--md-on-surface);
+}
+.theme-material .file-change-hint {
+  color: var(--md-primary);
+}
+
+/* M3 确认弹窗 */
+.theme-material .confirm-dialog {
+  background: var(--md-surface-container-high) !important;
+  border: none !important;
+  border-radius: 48rpx !important;
+  box-shadow: var(--md-elevation-3) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.theme-material .confirm-title {
+  color: var(--md-on-surface);
+}
+.theme-material .confirm-content {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .confirm-btn-cancel {
+  background: transparent !important;
+  color: var(--md-primary) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.theme-material .confirm-btn-primary {
+  background: var(--md-primary) !important;
+  color: var(--md-on-primary) !important;
+  border: none !important;
+  border-radius: 9999rpx !important;
+  box-shadow: none !important;
+}
+.theme-material .confirm-btn-danger {
+  background: var(--md-error) !important;
+  color: var(--md-on-error) !important;
+  border: none !important;
+  border-radius: 9999rpx !important;
+  box-shadow: none !important;
+}
+
+/* M3 ActionSheet */
+.theme-material .actionsheet-list {
+  background: var(--md-surface-container-lowest);
+  border: none;
+  box-shadow: none;
+}
+.theme-material.night .actionsheet-list {
+  background: var(--md-surface-container);
+}
+.theme-material .actionsheet-item {
+  color: var(--md-on-surface);
+  border-color: var(--md-outline-variant);
+}
+.theme-material .actionsheet-item.danger-item {
+  color: var(--md-error);
+}
+.theme-material .actionsheet-cancel-btn {
+  background: var(--md-surface-container-high) !important;
+  color: var(--md-on-surface) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* 外观抽屉内部 M3 适配 */
+.theme-material .theme-section-label {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .theme-style-card {
+  background: var(--md-surface-container);
+  border: 2rpx solid var(--md-outline-variant);
+}
+.theme-material .theme-style-card.active {
+  background: var(--md-primary-container);
+  border: 3rpx solid var(--md-primary);
+}
+.theme-material .theme-style-name {
+  color: var(--md-on-surface);
+}
+.theme-material .theme-style-card.active .theme-style-name {
+  color: var(--md-on-primary-container);
+}
+.theme-material .theme-style-check {
+  color: var(--md-primary);
+}
+.theme-material .theme-style-sub {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .theme-palette-item {
+  background: var(--md-surface-container);
+  border: 2rpx solid transparent;
+}
+.theme-material .theme-palette-item.active {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+}
+.theme-material .theme-palette-name {
+  color: var(--md-on-surface);
+}
+.theme-material .theme-palette-item.active .theme-palette-name {
+  color: var(--md-on-primary-container);
+}
+.theme-material .theme-mode-segment {
+  background: var(--md-surface-container-high);
+}
+.theme-material .theme-mode-option {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .theme-mode-option.active {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  box-shadow: none;
+}
+.theme-material .theme-bg-note {
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+}

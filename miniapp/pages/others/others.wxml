@@ -1,6 +1,8 @@
-<view class="others-page has-wallpaper {{nightMode ? 'night' : ''}}">
-  <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
-  <view class="page-wallpaper-tint"></view>
+<view class="others-page {{uiStyle === 'material' ? 'theme-material m3-' + materialColor : 'has-wallpaper'}} {{nightMode ? 'night' : ''}}">
+  <block wx:if="{{uiStyle !== 'material'}}">
+    <image class="page-wallpaper" src="{{backgroundPath || '/assets/backgrounds/canopy-sky.jpg'}}" mode="aspectFill"></image>
+    <view class="page-wallpaper-tint"></view>
+  </block>
 
   <scroll-view class="others-scroll" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{scrollIntoView}}" scroll-with-animation>
     <view class="others-content">

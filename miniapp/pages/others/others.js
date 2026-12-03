@@ -1,16 +1,43 @@
 const app = getApp()
+const MATERIAL_NAV_COLORS = {
+  blue: { light: '#F8FAFD', dark: '#1B1F27' },
+  sage: { light: '#F7FAF2', dark: '#1B201A' },
+  lavender: { light: '#FEF7FF', dark: '#1E1B24' },
+  terracotta: { light: '#FFF8F6', dark: '#241B18' },
+  pink: { light: '#FFF8F8', dark: '#231A1E' },
+}
+function readThemePrefs() {
+  if (app && typeof app.getThemeState === 'function') return app.getThemeState()
+  const read = key => (typeof wx !== 'undefined' && typeof wx.getStorageSync === 'function' ? wx.getStorageSync(key) : '')
+  const rawStyle = read('ui_style')
+  const rawColor = read('material_color')
+  return {
+    nightMode: read('night_mode') === true,
+    backgroundPath: read('schedule_background') || '',
+    uiStyle: rawStyle === 'material' ? 'material' : 'glass',
+    materialColor: MATERIAL_NAV_COLORS[rawColor] ? rawColor : 'blue',
+  }
+}
+function navBarConfig(theme) {
+  if (app && typeof app.getNavBarConfig === 'function') return app.getNavBarConfig(theme)
+  const frontColor = theme.nightMode ? '#ffffff' : '#000000'
+  if (theme.uiStyle === 'material') {
+    const palette = MATERIAL_NAV_COLORS[theme.materialColor] || MATERIAL_NAV_COLORS.blue
+    return { frontColor, backgroundColor: theme.nightMode ? palette.dark : palette.light }
+  }
+  return { frontColor, backgroundColor: theme.nightMode ? '#0b1220' : '#f3f6fb' }
+}
+
 Page({
-  data: { nightMode: false, backgroundPath: '', keyword: '', students: [], selected: null, terms: [], termIndex: 0, remark: '', busy: false, error: '', notice: '', searched: false, saved: false, updatedText: '', scrollIntoView: '', savedPeople: [], loadingSaved: false, savedError: '' },
+  data: { nightMode: false, backgroundPath: '', uiStyle: 'glass', materialColor: 'blue', keyword: '', students: [], selected: null, terms: [], termIndex: 0, remark: '', busy: false, error: '', notice: '', searched: false, saved: false, updatedText: '', scrollIntoView: '', savedPeople: [], loadingSaved: false, savedError: '' },
   onShow() {
-    const nightMode = typeof wx.getStorageSync === 'function' && wx.getStorageSync('night_mode') === true
-    const backgroundPath = (typeof wx.getStorageSync === 'function' && wx.getStorageSync('schedule_background')) || ''
-    this.setData({ nightMode, backgroundPath })
+    const theme = readThemePrefs()
+    this.setData(theme)
     if (this._loaded) this.loadSavedPeople()
     if (wx.setNavigationBarColor) {
       try {
         wx.setNavigationBarColor({
-          frontColor: nightMode ? '#ffffff' : '#000000',
-          backgroundColor: nightMode ? '#0b1220' : '#f3f6fb',
+          ...navBarConfig(theme),
           fail: () => {},
         })
       } catch (_) {}

@@ -54,6 +54,55 @@ function jellyStyle(color) {
     + ',inset 0 -1px 1px ' + rgbaStr(mixTo(rgb, INK_RGB, .25), .80) + ';'
 }
 
+// ===== Material Design 3 主题配置与 Google Calendar 风格色调课程块 =====
+const MATERIAL_COLOR_OPTIONS = [
+  { id: 'blue', name: '谷歌蓝', primary: '#0B57D0', container: '#D3E3FD' },
+  { id: 'sage', name: '鼠尾草绿', primary: '#386A20', container: '#B7F397' },
+  { id: 'lavender', name: '薰衣草紫', primary: '#6750A4', container: '#EADDFF' },
+  { id: 'terracotta', name: '暖陶橙', primary: '#9A4522', container: '#FFDBCE' },
+  { id: 'pink', name: '樱花粉', primary: '#B33B6B', container: '#FFD9E3' },
+]
+const MATERIAL_NAV_COLORS = {
+  blue: { light: '#F8FAFD', dark: '#1B1F27' },
+  sage: { light: '#F7FAF2', dark: '#1B201A' },
+  lavender: { light: '#FEF7FF', dark: '#1E1B24' },
+  terracotta: { light: '#FFF8F6', dark: '#241B18' },
+  pink: { light: '#FFF8F8', dark: '#231A1E' },
+}
+function rgbStr(rgb) { return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})` }
+function readThemePrefs() {
+  if (app && typeof app.getThemeState === 'function') return app.getThemeState()
+  const read = key => (typeof wx !== 'undefined' && wx.getStorageSync ? wx.getStorageSync(key) : '')
+  const rawStyle = read('ui_style')
+  const rawColor = read('material_color')
+  return {
+    nightMode: read('night_mode') === true,
+    backgroundPath: read('schedule_background') || '',
+    uiStyle: rawStyle === 'material' ? 'material' : 'glass',
+    materialColor: MATERIAL_NAV_COLORS[rawColor] ? rawColor : 'blue',
+  }
+}
+function themeSummaryLabel(uiStyle, materialColor, nightMode) {
+  const mode = nightMode ? '夜间' : '日间'
+  if (uiStyle === 'material') {
+    const found = MATERIAL_COLOR_OPTIONS.find(item => item.id === materialColor) || MATERIAL_COLOR_OPTIONS[0]
+    return `Material 3 · ${found.name} · ${mode}`
+  }
+  return `液态玻璃 · ${mode}`
+}
+function materialCourseStyle(color, dark = false) {
+  const rgb = hexRgb(color)
+  const bg = dark ? mixTo(rgb, [38, 44, 58], 0.56) : mixTo(rgb, WHITE_RGB, 0.84)
+  const ink = dark ? mixTo(rgb, WHITE_RGB, 0.88) : mixTo(rgb, [18, 22, 32], 0.52)
+  const accent = dark ? mixTo(rgb, WHITE_RGB, 0.42) : mixTo(rgb, [18, 22, 32], 0.08)
+  const border = dark ? rgbaStr(mixTo(rgb, WHITE_RGB, 0.50), 0.30) : rgbaStr(rgb, 0.20)
+  return 'background:' + rgbStr(bg)
+    + ';color:' + rgbStr(ink)
+    + ';border-color:' + border
+    + ';border-left-color:' + rgbStr(accent)
+    + ';box-shadow:none;'
+}
+
 function localDate(value) {
   const parts = String(value || '').slice(0, 10).split('-').map(Number)
   return parts[0] ? new Date(parts[0], parts[1] - 1, parts[2]) : null
@@ -261,6 +310,8 @@ function displayCourses(schedule, week, count, colorMap, rowHeight = ROW_HEIGHT,
         && course.start_section <= liveState.activeSection && course.end_section >= liveState.activeSection),
       slotStyle: `left:${(course.weekday - 1) * width}%;width:${width}%;top:${(course.start_section - 1) * rowHeight}rpx;height:${(course.end_section - course.start_section + 1) * rowHeight}rpx;`,
       jellyStyle: jellyStyle(colorMap[courseKey(course.name)] || DEFAULT_COLOR),
+      materialLightStyle: materialCourseStyle(colorMap[courseKey(course.name)] || DEFAULT_COLOR, false),
+      materialDarkStyle: materialCourseStyle(colorMap[courseKey(course.name)] || DEFAULT_COLOR, true),
       nameStyle: `font-size:${font}rpx;-webkit-line-clamp:${Math.min(maxLines, 8)};`,
       metaStyle: `font-size:${metaFont}rpx;`,
     }
@@ -792,7 +843,8 @@ Page({
     } else {
       this.stopDailyClock()
       if (tab === 'mine') {
-        this.updateSchoolSyncView(this.data.schoolSyncing ? { syncing: true, phaseText: this.data.schoolSyncText } : {})
+        const hasPendingSync = !!wx.getStorageSync('academic_pending_task_id')
+        this.updateSchoolSyncView((this.data.schoolSyncing && (hasPendingSync || this._startingSchoolSync)) ? { syncing: true, phaseText: this.data.schoolSyncText } : {})
       }
     }
     wx.setNavigationBarTitle({
@@ -942,12 +994,19 @@ Page({
     semesterOpen: false, semesterForm: {}, semesterWeeks: 20, semesterSaving: false,
     semesterStatusText: '', semesterStatusClass: 'unset', semesterChanged: false, calculatedNotice: '',
     nightMode: false, privacyOpen: false,
+    uiStyle: 'glass', materialColor: 'blue', themeOpen: false,
+    materialColors: MATERIAL_COLOR_OPTIONS, themeSummary: '液态玻璃 · 日间',
     confirmModal: { visible: false, title: '', content: '', confirmText: '确定', cancelText: '取消', danger: false },
     boundStudent: null,
     schoolSyncing: false, schoolSyncState: 'unbound', schoolSyncText: '',
     actionSheet: { visible: false, itemList: [] },
   },
   onLoad() {
+    const theme = readThemePrefs()
+    this.setData({
+      ...theme,
+      themeSummary: themeSummaryLabel(theme.uiStyle, theme.materialColor, theme.nightMode),
+    })
     // 启动秒开优化：首屏直接同步取本地缓存瞬时渲染，0ms 白屏与转圈
     const cached = wx.getStorageSync('schedules_cache')
     if (Array.isArray(cached) && cached.length) {
@@ -959,14 +1018,16 @@ Page({
     this.closed = false
     this._otherSyncHidden = false
     this._schoolSyncHidden = false
+    const theme = readThemePrefs()
     this.setData({
-      backgroundPath: wx.getStorageSync('schedule_background') || '',
-      nightMode: wx.getStorageSync('night_mode') === true,
+      ...theme,
+      themeSummary: themeSummaryLabel(theme.uiStyle, theme.materialColor, theme.nightMode),
       boundStudent: wx.getStorageSync('bound_student') || null,
     })
-    this.updateSchoolSyncView(this.data.schoolSyncing ? { syncing: true, phaseText: this.data.schoolSyncText } : {})
+    const hasPendingSync = !!wx.getStorageSync('academic_pending_task_id')
+    this.updateSchoolSyncView((this.data.schoolSyncing && (hasPendingSync || this._startingSchoolSync)) ? { syncing: true, phaseText: this.data.schoolSyncText } : {})
     if (this.data.currentTab === 'daily') { this.refreshDaily(); this.startDailyClock() }
-    this.applyNavigationBarColor(this.data.nightMode)
+    this.applyNavigationBarColor(theme.nightMode, theme.uiStyle, theme.materialColor)
     this.hookPrivacyAuthorization()
     const cachedOthers = wx.getStorageSync('other_schedules_cache')
     const currentSession = wx.getStorageSync('session_token')
@@ -996,6 +1057,7 @@ Page({
   async fetchBoundStudent() {
     try {
       const binding = await app.request('/api/academic/binding')
+      if (this.closed) return
       const student = binding && binding.student ? binding.student : null
       this.setData({ boundStudent: student })
       if (student) {
@@ -1010,14 +1072,36 @@ Page({
         this._schoolBinding = null
         wx.removeStorageSync('bound_student_sync')
       }
-      if (wx.getStorageSync('academic_pending_task_id') && student) this.resumeSchoolSync()
-      else this.updateSchoolSyncView()
-    } catch (e) {}
+      if (this._startingSchoolSync) return
+      if (wx.getStorageSync('academic_pending_task_id') && student) {
+        if (!this._schoolSyncTimer && !this._schoolSyncHidden) this.resumeSchoolSync()
+      } else {
+        this.updateSchoolSyncView()
+      }
+    } catch (e) {
+      if (wx.getStorageSync('academic_pending_task_id') && this.data.boundStudent && !this.closed && !this._schoolSyncHidden) {
+        this.resumeSchoolSync()
+      }
+    }
   },
   async syncSchoolFromMine() {
     if (this.data.schoolSyncing || this._startingSchoolSync) {
-      this.toast('正在同步学校课表…')
-      return
+      if (!this._startingSchoolSync) {
+        if ((this._schoolResumeFailed || !this._schoolSyncTimer) && wx.getStorageSync('academic_pending_task_id')) {
+          this.toast('正在重新查看同步进度…')
+          await this.resumeSchoolSync()
+          return
+        }
+        if (!this._schoolSyncTimer && !wx.getStorageSync('academic_pending_task_id')) {
+          this.updateSchoolSyncView()
+        } else {
+          this.toast('正在同步学校课表…')
+          return
+        }
+      } else {
+        this.toast('正在同步学校课表…')
+        return
+      }
     }
     const student = this.data.boundStudent
     if (!student) {
@@ -1025,7 +1109,7 @@ Page({
       return
     }
     const binding = this._schoolBinding || wx.getStorageSync('bound_student_sync') || {}
-    const term = [student.default_term, binding.last_synced_term].find(t => typeof t === 'string' && SCHOOL_TERM_PATTERN.test(t))
+    const term = [binding.last_synced_term, student.default_term].find(t => typeof t === 'string' && SCHOOL_TERM_PATTERN.test(t))
     if (!term) {
       this.toast('请先在管理页选择要同步的学期')
       this.openAcademicQuery()
@@ -1061,13 +1145,14 @@ Page({
     if (this._schoolSyncTimer && typeof clearTimeout === 'function') clearTimeout(this._schoolSyncTimer)
     this._schoolSyncTimer = null
     this._schoolSyncTask = task
-    const stale = () => this.closed || this._schoolSyncHidden || revision !== this._schoolSyncRevision
-    if (stale() || !task) return
-    if (task.state === 'succeeded') {
-      this._schoolSyncTask = null
-      this._schoolSyncFailures = 0
-      if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
-      const result = task.result || {}
+    if (!task) return
+    if (task.id && task.state !== 'succeeded' && task.state !== 'failed') {
+      wx.setStorageSync('academic_pending_task_id', task.id)
+    } else if ((task.state === 'succeeded' || task.state === 'failed') && task.id && wx.getStorageSync('academic_pending_task_id') === task.id) {
+      wx.removeStorageSync('academic_pending_task_id')
+    }
+    if (task.state === 'succeeded' && task.result) {
+      const result = task.result
       this._schoolBinding = {
         ...(this._schoolBinding || {}),
         last_synced_at: result.last_synced_at || new Date().toISOString(),
@@ -1075,6 +1160,15 @@ Page({
       }
       wx.setStorageSync('bound_student_sync', this._schoolBinding)
       if (result.schedule_id) wx.setStorageSync('active_schedule_id', result.schedule_id)
+    }
+    const stale = () => this.closed || this._schoolSyncHidden || revision !== this._schoolSyncRevision
+    if (stale()) return
+    if (task.state === 'succeeded') {
+      this._schoolSyncTask = null
+      this._schoolSyncFailures = 0
+      this._schoolResumeFailed = false
+      this._schoolResumeFailures = 0
+      const result = task.result || {}
       this.updateSchoolSyncView()
       await this.load(result.schedule_id)
       if (stale()) return
@@ -1088,12 +1182,12 @@ Page({
     if (task.state === 'failed') {
       this._schoolSyncTask = null
       this._schoolSyncFailures = 0
-      if (wx.getStorageSync('academic_pending_task_id') === task.id) wx.removeStorageSync('academic_pending_task_id')
+      this._schoolResumeFailed = false
+      this._schoolResumeFailures = 0
       this.updateSchoolSyncView({ failed: true })
       this.toast(task.error || '同步失败，原课表已保留')
       return
     }
-    wx.setStorageSync('academic_pending_task_id', task.id)
     const phaseText = task.state === 'running'
       ? (task.phase === 'writing' ? '正在备份并保存课表…' : '正在从学校读取课表…')
       : (task.phase === 'retrying' ? '学校暂未响应，等待自动重试…' : '已加入同步队列…')
@@ -1123,35 +1217,104 @@ Page({
     }, task.state === 'queued' ? 3000 : 1500)
   },
   async resumeSchoolSync() {
+    if (this._resumingSchoolSync) return
     const pending = wx.getStorageSync('academic_pending_task_id')
     if (!pending || !this.data.boundStudent) {
+      this._schoolResumeFailed = false
+      this._schoolResumeFailures = 0
       if (this.data.schoolSyncing) this.updateSchoolSyncView()
       return
     }
+    const revision = this._schoolSyncRevision = (this._schoolSyncRevision || 0) + 1
+    if (this._schoolSyncTimer && typeof clearTimeout === 'function') clearTimeout(this._schoolSyncTimer)
+    this._schoolSyncTimer = null
+    const stale = () => this.closed || this._schoolSyncHidden || revision !== this._schoolSyncRevision
+    if (stale()) return
+    this.updateSchoolSyncView({
+      syncing: true,
+      phaseText: this.data.schoolSyncing && this.data.schoolSyncText && !this._schoolResumeFailed
+        ? this.data.schoolSyncText
+        : '正在重新查看同步进度…',
+    })
+    this._resumingSchoolSync = true
+    let latest
     try {
-      const latest = await app.request('/api/academic/binding/sync/tasks/latest')
-      const task = latest && latest.task
-      if (!task || task.id !== pending) {
+      latest = await app.request('/api/academic/binding/sync/tasks/latest')
+    } catch (e) {
+      this._resumingSchoolSync = false
+      if (stale()) return
+      if ([403, 404].includes(e && e.statusCode)) {
         if (wx.getStorageSync('academic_pending_task_id') === pending) wx.removeStorageSync('academic_pending_task_id')
-        this.updateSchoolSyncView()
+        this._schoolResumeFailures = 0
+        this._schoolResumeFailed = false
+        this.updateSchoolSyncView({ failed: true })
         return
       }
-      await this.followSchoolSync(task)
-    } catch (e) {}
+      this._schoolResumeFailures = (this._schoolResumeFailures || 0) + 1
+      this._schoolResumeFailed = true
+      this.updateSchoolSyncView({ syncing: true, phaseText: '网络波动，点「同步」重查进度…' })
+      this._schoolSyncTimer = setTimeout(() => {
+        if (revision === this._schoolSyncRevision && !this.closed && !this._schoolSyncHidden) {
+          return this.resumeSchoolSync()
+        }
+      }, Math.min(30000, 3000 * this._schoolResumeFailures))
+      return
+    }
+    this._resumingSchoolSync = false
+    if (stale()) return
+    this._schoolResumeFailures = 0
+    this._schoolResumeFailed = false
+    const task = latest && latest.task
+    if (!task || task.id !== pending) {
+      if (wx.getStorageSync('academic_pending_task_id') === pending) wx.removeStorageSync('academic_pending_task_id')
+      this.updateSchoolSyncView()
+      return
+    }
+    await this.followSchoolSync(task)
   },
   openAgent() {
     if (this.data.scheduleScope === 'others') { this.toast('请切回我的课表后进行连接与同步'); return }
     const scheduleId = this.data.schedule && this.data.schedule.id
     wx.navigateTo({ url: `/pages/agent/agent${scheduleId ? `?scheduleId=${scheduleId}` : ''}` })
   },
-  // 主题入口：更换背景 / 切换日夜间（原先顶部的两个图标按钮收敛于此）
-  async openThemeSheet() {
-    const { tapIndex } = await this.actionSheet([
-      { text: '🖼 更换课表背景' },
-      { text: this.data.nightMode ? '☀️ 切换日间模式' : '🌙 切换夜间模式' },
-    ])
-    if (tapIndex === 0) this.chooseBackground()
-    if (tapIndex === 1) this.toggleNightMode()
+  // 主题入口：打开外观与主题设置抽屉（支持切换界面风格、Material 配色、日/夜间与壁纸）
+  openThemeSheet() {
+    this.setData({ themeOpen: true })
+  },
+  closeThemeSheet() {
+    this.setData({ themeOpen: false })
+  },
+  selectUiStyle(event) {
+    const raw = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.style
+    const uiStyle = raw === 'material' ? 'material' : 'glass'
+    if (wx.setStorageSync) wx.setStorageSync('ui_style', uiStyle)
+    const themeSummary = themeSummaryLabel(uiStyle, this.data.materialColor, this.data.nightMode)
+    this.setData({ uiStyle, themeSummary })
+    this.applyNavigationBarColor(this.data.nightMode, uiStyle, this.data.materialColor)
+  },
+  selectMaterialColor(event) {
+    const raw = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.color
+    const materialColor = MATERIAL_NAV_COLORS[raw] ? raw : 'blue'
+    const uiStyle = 'material'
+    if (wx.setStorageSync) {
+      wx.setStorageSync('material_color', materialColor)
+      wx.setStorageSync('ui_style', uiStyle)
+    }
+    const themeSummary = themeSummaryLabel(uiStyle, materialColor, this.data.nightMode)
+    this.setData({ uiStyle, materialColor, themeSummary })
+    this.applyNavigationBarColor(this.data.nightMode, uiStyle, materialColor)
+  },
+  setNightModeChoice(event) {
+    const raw = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.night
+    const nightMode = raw === true || raw === 'true'
+    if (wx.setStorageSync) wx.setStorageSync('night_mode', nightMode)
+    const themeSummary = themeSummaryLabel(this.data.uiStyle, this.data.materialColor, nightMode)
+    this.setData({ nightMode, themeSummary })
+    this.applyNavigationBarColor(nightMode, this.data.uiStyle, this.data.materialColor)
+  },
+  chooseBackgroundFromSheet() {
+    this.setData({ themeOpen: false })
+    this.chooseBackground()
   },
   // 隐私接口被拦截时弹出自定义指引弹窗（open-type=agreePrivacyAuthorization），不依赖微信默认弹窗
   hookPrivacyAuthorization() {
@@ -1194,11 +1357,18 @@ Page({
     this.setData({ privacyOpen: false })
     this.toast('未同意隐私指引，暂不能选择文件')
   },
-  applyNavigationBarColor(nightMode) {
+  applyNavigationBarColor(nightMode, uiStyle = this.data.uiStyle, materialColor = this.data.materialColor) {
     if (!wx.setNavigationBarColor) return
+    const cfg = (app && typeof app.getNavBarConfig === 'function')
+      ? app.getNavBarConfig({ nightMode, uiStyle, materialColor })
+      : {
+          frontColor: nightMode ? '#ffffff' : '#000000',
+          backgroundColor: uiStyle === 'material'
+            ? ((MATERIAL_NAV_COLORS[materialColor] || MATERIAL_NAV_COLORS.blue)[nightMode ? 'dark' : 'light'])
+            : (nightMode ? '#0b1220' : '#f3f6fb'),
+        }
     wx.setNavigationBarColor({
-      frontColor: nightMode ? '#ffffff' : '#000000',
-      backgroundColor: nightMode ? '#0b1220' : '#f3f6fb',
+      ...cfg,
       fail: () => {},
     })
   },
@@ -1470,8 +1640,9 @@ Page({
   toggleNightMode() {
     const nightMode = !this.data.nightMode
     wx.setStorageSync('night_mode', nightMode)
-    this.setData({ nightMode })
-    this.applyNavigationBarColor(nightMode)
+    const themeSummary = themeSummaryLabel(this.data.uiStyle, this.data.materialColor, nightMode)
+    this.setData({ nightMode, themeSummary })
+    this.applyNavigationBarColor(nightMode, this.data.uiStyle, this.data.materialColor)
   },
   async chooseBackground() {
     const items = [

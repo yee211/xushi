@@ -430,3 +430,100 @@ button.btn.danger-button[disabled],
 .bottom-safe {
   height: calc(40rpx + env(safe-area-inset-bottom));
 }
+
+/* ===== Material Design 3 样式覆写 ===== */
+.others-page.theme-material {
+  background: var(--md-surface) !important;
+  color: var(--md-on-surface);
+}
+.theme-material .form-card-title,
+.theme-material .student-name,
+.theme-material .empty-title,
+.theme-material .manage-user-name {
+  color: var(--md-on-surface);
+}
+.theme-material .form-card-subtitle,
+.theme-material .field-item-label,
+.theme-material .student-meta,
+.theme-material .empty-desc,
+.theme-material .others-hint,
+.theme-material .bound-sync-time,
+.theme-material .picker-arrow,
+.theme-material .student-arrow {
+  color: var(--md-on-surface-variant);
+}
+.theme-material .field-picker,
+.theme-material .field-input {
+  background: var(--md-surface-container-lowest);
+  border: 2rpx solid var(--md-outline-variant);
+  box-shadow: none;
+  color: var(--md-on-surface);
+}
+.theme-material.night .field-picker,
+.theme-material.night .field-input {
+  background: var(--md-surface-container-high);
+}
+.theme-material .field-placeholder { color: var(--md-outline); }
+.theme-material .student-item-card {
+  background: var(--md-surface-container);
+  border: 1.5rpx solid var(--md-outline-variant);
+  box-shadow: none;
+}
+.theme-material .student-item-hover {
+  background: var(--md-surface-container-high);
+  opacity: 1;
+}
+.theme-material .student-item-card.selected {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+  box-shadow: none;
+}
+.theme-material .student-item-card.selected .student-name,
+.theme-material .student-item-card.selected .student-meta,
+.theme-material .student-item-card.selected .student-arrow {
+  color: var(--md-on-primary-container);
+}
+.theme-material .student-avatar-glyph {
+  border-radius: 50%;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  box-shadow: none;
+}
+.theme-material .saved-view-btn {
+  background: var(--md-primary-container) !important;
+  color: var(--md-on-primary-container) !important;
+  border: none !important;
+}
+.theme-material .saved-remove-btn {
+  background: var(--md-error-container) !important;
+  color: var(--md-on-error-container) !important;
+  border: none !important;
+}
+.theme-material .empty-search-icon {
+  color: var(--md-primary);
+}
+.theme-material .manage-head {
+  border-bottom-color: var(--md-outline-variant);
+}
+.theme-material .manage-user-class {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+.theme-material .danger-button,
+.theme-material button.btn.danger-button[disabled],
+.theme-material .btn.danger-button[disabled] {
+  background: var(--md-error-container) !important;
+  color: var(--md-on-error-container) !important;
+  border: none !important;
+}
+.theme-material .error-alert {
+  background: var(--md-error-container);
+  border: none;
+  color: var(--md-on-error-container);
+}
+.theme-material .info-alert,
+.theme-material .others-notice {
+  background: var(--md-secondary-container);
+  border: none;
+  color: var(--md-on-secondary-container);
+}
