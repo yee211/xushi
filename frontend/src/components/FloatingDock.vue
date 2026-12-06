@@ -353,93 +353,97 @@ onUnmounted(() => {
   display: flex;
   gap: 4px;
   padding: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.04);
-  border-radius: var(--minimal-radius-pill, 9999px);
-  background: rgba(243, 244, 246, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: var(--md-sys-elevation-2);
 }
 
 .dock-item {
   height: 40px;
-  padding: 0 16px;
+  padding: 0 18px;
   border: 0;
-  border-radius: var(--minimal-radius-pill, 9999px);
+  border-radius: 9999px;
   background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   font-size: 13px;
-  font-weight: 600;
-  color: #8a8f99;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1), color 0.18s cubic-bezier(0.2, 0, 0, 1);
 }
 
-.dock-item:active {
-  transform: scale(0.94);
+.dock-item:hover {
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
 }
 
 .dock-item.active {
-  background: #ffffff;
-  color: #111827;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: 600;
+  box-shadow: none;
 }
 
 .dock-icon {
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.18s ease;
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), color 0.18s ease;
   will-change: transform;
   flex-shrink: 0;
 }
 
 .dock-item.active .dock-icon {
-  transform: scale(1.06);
+  transform: scale(1.04);
 }
 
-/* 操作按钮容器 */
+/* 操作按钮容器 (M3 FAB) */
 .dock-action-wrap {
   position: relative;
 }
 
 .dock-action {
-  width: 48px;
-  height: 48px;
-  border: 1px solid rgba(0, 0, 0, 0.04);
-  border-radius: var(--minimal-radius-pill, 9999px);
-  background: var(--minimal-bg-surface, #f3f4f6);
-  color: #111827;
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
-              background-color 0.15s ease,
-              color 0.15s ease,
+  box-shadow: var(--md-sys-elevation-2);
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1),
+              background-color 0.16s ease,
+              color 0.16s ease,
               box-shadow 0.2s ease;
 }
 
+.dock-action:hover {
+  box-shadow: var(--md-sys-elevation-3);
+}
+
 .dock-action:active {
-  transform: scale(0.92);
+  transform: scale(0.94);
 }
 
 .dock-action.open {
-  background: #111827;
-  color: #ffffff;
-  box-shadow: 0 4px 16px rgba(17, 24, 39, 0.2);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  box-shadow: var(--md-sys-elevation-3);
 }
 
 .dock-action-icon {
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
   will-change: transform;
 }
 
 .dock-action-icon.close {
-  animation: close-spin 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: close-spin 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 
 @keyframes close-spin {
@@ -453,17 +457,17 @@ onUnmounted(() => {
   }
 }
 
-/* 操作弹出菜单 */
+/* 操作弹出菜单 (M3 Menu Surface) */
 .dock-action-menu {
   position: absolute;
   bottom: calc(100% + 12px);
   right: 0;
-  width: 224px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  width: 232px;
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 20px;
   padding: 8px;
-  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.12), 0 4px 12px -2px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--md-sys-elevation-3);
   z-index: 60;
   display: flex;
   flex-direction: column;
@@ -482,27 +486,26 @@ onUnmounted(() => {
   background: transparent;
   cursor: pointer;
   text-align: left;
-  transition: background-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease;
 }
 
 .dock-menu-item:hover {
-  background: #f3f4f6;
+  background: var(--md-sys-state-hover-on-surface);
 }
 
 .dock-menu-item:active {
-  transform: scale(0.98);
-  background: #e5e7eb;
+  background: var(--md-sys-color-surface-container-high);
 }
 
 .menu-item-icon {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: #f3f4f6;
+  background: var(--md-sys-color-surface-container-low);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #111827;
+  color: var(--md-sys-color-primary);
   flex-shrink: 0;
   transition: all 0.15s ease;
 }
@@ -516,105 +519,103 @@ onUnmounted(() => {
 .menu-item-title {
   font-size: 13.5px;
   font-weight: 600;
-  color: #111827;
+  color: var(--md-sys-color-on-surface);
   line-height: 1.25;
 }
 
 .menu-item-desc {
   font-size: 11px;
-  color: #8a8f99;
+  color: var(--md-sys-color-on-surface-variant);
   margin-top: 2px;
   white-space: nowrap;
 }
 
 .dock-menu-divider {
   height: 1px;
-  background: #e5e7eb;
+  background: var(--md-sys-color-outline-variant);
   margin: 4px 6px;
 }
 
-/* 危险删除样式 */
+/* 危险删除样式 (M3 Error Container) */
 .dock-menu-item.danger .menu-item-icon {
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
 }
 
 .dock-menu-item.danger .menu-item-title {
-  color: #ef4444;
+  color: var(--md-sys-color-error);
 }
 
 .dock-menu-item.danger:hover {
-  background: rgba(239, 68, 68, 0.08);
+  background: var(--md-sys-state-hover-error);
 }
 
 .dock-menu-item.danger:active {
-  background: rgba(239, 68, 68, 0.14);
+  background: var(--md-sys-color-error-container);
 }
 
 /* 菜单展开/收起过渡动效 */
 .dock-menu-enter-active,
 .dock-menu-leave-active {
-  transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.18s cubic-bezier(0.2, 0, 0, 1), transform 0.18s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .dock-menu-enter-from,
 .dock-menu-leave-to {
   opacity: 0;
-  transform: translateY(8px) scale(0.94);
+  transform: translateY(8px) scale(0.95);
 }
 
-/* ── 夜间模式适配 ────────────────────────────────────── */
-html[data-bg="night"] .dock {
-  background: rgba(30, 41, 59, 0.85);
-  border-color: rgba(255, 255, 255, 0.08);
+html[data-bg="night"] .dock,
+html[data-theme="dark"] .dock {
+  background: var(--md-sys-color-surface-container);
+  border-color: var(--md-sys-color-outline-variant);
 }
 
-html[data-bg="night"] .dock-item {
-  color: #94a3b8;
+html[data-bg="night"] .dock-item,
+html[data-theme="dark"] .dock-item {
+  color: var(--md-sys-color-on-surface-variant);
 }
 
-html[data-bg="night"] .dock-item.active {
-  background: #0f172a;
-  color: #f8fafc;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+html[data-bg="night"] .dock-item.active,
+html[data-theme="dark"] .dock-item.active {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  box-shadow: none;
 }
 
-html[data-bg="night"] .dock-action {
-  background: #1e293b;
-  color: #f8fafc;
-  border-color: rgba(255, 255, 255, 0.08);
+html[data-bg="night"] .dock-action,
+html[data-theme="dark"] .dock-action {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
-html[data-bg="night"] .dock-action.open {
-  background: #f8fafc;
-  color: #0f172a;
+html[data-bg="night"] .dock-action.open,
+html[data-theme="dark"] .dock-action.open {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
 }
 
-html[data-bg="night"] .dock-action-menu {
-  background: #1e293b;
-  border-color: #334155;
-  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.45);
+html[data-bg="night"] .dock-action-menu,
+html[data-theme="dark"] .dock-action-menu {
+  background: var(--md-sys-color-surface-container);
+  border-color: var(--md-sys-color-outline-variant);
 }
 
-html[data-bg="night"] .dock-menu-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+html[data-bg="night"] .menu-item-icon,
+html[data-theme="dark"] .menu-item-icon {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-primary);
 }
 
-html[data-bg="night"] .dock-menu-item:active {
-  background: rgba(255, 255, 255, 0.10);
+html[data-bg="night"] .menu-item-title,
+html[data-theme="dark"] .menu-item-title {
+  color: var(--md-sys-color-on-surface);
 }
 
-html[data-bg="night"] .menu-item-icon {
-  background: #0f172a;
-  color: #f8fafc;
-}
-
-html[data-bg="night"] .menu-item-title {
-  color: #f8fafc;
-}
-
-html[data-bg="night"] .dock-menu-divider {
-  background: #334155;
+html[data-bg="night"] .dock-menu-divider,
+html[data-theme="dark"] .dock-menu-divider {
+  background: var(--md-sys-color-outline-variant);
 }
 
 .hidden-file-input {

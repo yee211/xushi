@@ -222,26 +222,26 @@ function onSave() {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: rgba(148, 163, 184, 0.10);
-  border: 1px solid var(--minimal-border);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
   margin-bottom: 4px;
 }
 .status-card.active {
-  background: rgba(17, 24, 39, 0.06);
-  border-color: rgba(17, 24, 39, 0.18);
+  background: var(--md-sys-color-primary-container);
+  border-color: transparent;
 }
 .status-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--md-sys-color-outline);
   flex-shrink: 0;
 }
 .status-card.active .status-dot {
-  background: #111827;
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.12);
+  background: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
 }
 .status-info {
   display: flex;
@@ -250,15 +250,15 @@ function onSave() {
 }
 .status-info b {
   font-size: 0.88rem;
-  color: var(--minimal-text-primary);
+  color: var(--md-sys-color-on-surface);
 }
 .status-info small {
   font-size: 0.76rem;
-  color: var(--minimal-text-secondary);
+  color: var(--md-sys-color-on-surface-variant);
 }
 .date-notice {
   margin: 0;
-  color: var(--minimal-text-secondary);
+  color: var(--md-sys-color-on-surface-variant);
   font-size: 0.8rem;
 }
 .date-result {
@@ -273,34 +273,26 @@ function onSave() {
 .calc-week-btn {
   width: 100%;
   padding: 10px 14px;
-  border: 1px solid var(--minimal-border);
-  border-radius: var(--minimal-radius-card);
-  background: var(--minimal-bg-surface);
-  color: var(--minimal-text-primary);
+  border: 0;
+  border-radius: 9999px;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: box-shadow 0.15s ease;
   text-align: center;
 }
-.calc-week-btn:hover {
-  background: var(--minimal-border);
+.calc-week-btn:hover:not(:disabled) {
+  box-shadow: var(--md-sys-elevation-1);
 }
 .calc-week-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.99);
 }
 .calc-week-btn:disabled {
   opacity: 0.38;
   cursor: not-allowed;
   transform: none;
-}
-html[data-bg="night"] .calc-week-btn {
-  background: rgba(30, 41, 59, 0.7);
-  border-color: rgba(148, 163, 184, 0.25);
-  color: #f1f5f9;
-}
-html[data-bg="night"] .calc-week-btn:hover {
-  background: rgba(51, 65, 85, 0.85);
 }
 .semester-modal-actions {
   display: flex;

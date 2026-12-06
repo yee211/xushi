@@ -9,12 +9,13 @@ const props = defineProps({
   academicOpen: { type: Boolean, default: false },
   schedule: { type: Object, default: null },
   customBg: { type: String, default: 'default' },
+  darkMode: { type: Boolean, default: false },
   appVersion: { type: String, default: '2.2.8' },
   isNative: { type: Boolean, default: false },
 });
 
 const BG_LABELS = {
-  default: '极简纯白', cream: '温润米白', stone: '中性暖灰', paper: '轻古书页',
+  default: '默认浅灰', cream: '温润米白', stone: '中性暖灰', paper: '轻古书页',
   lavender: '淡紫雅韵', sky: '澄澈晴空', mint: '清新薄荷', peach: '柔暖杏桃', rose: '山茶微粉', slate: '静谧青灰',
 };
 
@@ -23,6 +24,7 @@ const customBgLabel = computed(() => BG_LABELS[props.customBg] || '默认');
 const emit = defineEmits([
   'open-import',
   'open-bg-picker',
+  'toggle-dark-mode',
   'open-academic',
   'check-update',
   'open-feedback',
@@ -182,6 +184,19 @@ async function unbindWechat() {
     <div class="profile-section">
       <span class="profile-section-label">外观</span>
       <div class="profile-actions-list">
+        <!-- 深色模式 -->
+        <button
+          type="button"
+          class="profile-action-item minimal-card"
+          :aria-pressed="darkMode"
+          @click="emit('toggle-dark-mode')"
+        >
+          <span class="action-icon">{{ darkMode ? '☀️' : '🌙' }}</span>
+          <span class="action-label">深色模式</span>
+          <span class="action-state-badge">{{ darkMode ? '已开启' : '已关闭' }}</span>
+          <span class="action-arrow">›</span>
+        </button>
+
         <!-- 自定义背景 -->
         <button
           type="button"

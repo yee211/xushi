@@ -346,15 +346,15 @@ onUnmounted(() => {
   align-items: center;
   margin-bottom: 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
   font-size: 0.85rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--md-sys-color-on-surface);
 }
 
 .term-count-tip {
   font-size: 0.72rem;
-  color: #64748b;
+  color: var(--md-sys-color-on-surface-variant);
   font-weight: 500;
 }
 
@@ -374,26 +374,20 @@ onUnmounted(() => {
   gap: 10px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid transparent;
   text-align: left;
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-  box-shadow: 0 2px 8px rgba(50, 75, 110, 0.05);
+  transition: background-color 0.16s cubic-bezier(0.2, 0, 0, 1), border-color 0.16s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .term-card-option:hover {
-  background: rgba(255, 255, 255, 0.88);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(50, 75, 110, 0.12);
+  background: var(--md-sys-color-surface-container-high);
 }
 
 .term-card-option.selected {
-  background: var(--minimal-bg-surface);
-  border-color: var(--minimal-text-primary);
-  box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08);
+  background: var(--md-sys-color-secondary-container);
+  border-color: var(--md-sys-color-primary);
 }
 
 .term-card-main {
@@ -410,30 +404,33 @@ onUnmounted(() => {
 
 .term-card-title {
   font-size: 0.95rem;
-  font-weight: 700;
-  color: #0f172a;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.term-card-option.selected .term-card-title {
+  color: var(--md-sys-color-on-secondary-container);
+}
+
 .status-pill {
   font-size: 0.68rem;
-  padding: 1px 7px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 8px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .status-pill.active {
-  background: rgba(17, 24, 39, 0.08);
-  color: #111827;
-  border: 1px solid rgba(17, 24, 39, 0.2);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
 .status-pill.history {
-  background: rgba(148, 163, 184, 0.15);
-  color: #94a3b8;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .term-card-meta {
@@ -442,61 +439,19 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   font-size: 0.74rem;
-  color: #64748b;
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .term-selected-icon {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   font-weight: bold;
-  color: #111827;
+  color: var(--md-sys-color-primary);
   padding-left: 4px;
 }
 
-/* 夜间模式适配 */
-html[data-bg="night"] .term-trigger {
-  color: #f8fafc;
-}
-html[data-bg="night"] .term-trigger i {
-  color: #94a3b8;
-}
-html[data-bg="night"] .term-menu-panel {
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-html[data-bg="night"] .term-menu-head {
-  color: #f8fafc;
-  border-bottom-color: rgba(255, 255, 255, 0.12);
-}
-html[data-bg="night"] .term-count-tip {
-  color: #94a3b8;
-}
-html[data-bg="night"] .term-card-option {
-  background: rgba(30, 41, 59, 0.65);
-  border-color: rgba(148, 163, 184, 0.25);
-}
-html[data-bg="night"] .term-card-option:hover {
-  background: rgba(51, 65, 85, 0.85);
-}
-html[data-bg="night"] .term-card-option.selected {
-  background: rgba(241, 245, 249, 0.12);
-  border-color: #f1f5f9;
-}
-html[data-bg="night"] .term-card-title {
-  color: #f8fafc;
-}
-html[data-bg="night"] .status-pill.active {
-  background: rgba(241, 245, 249, 0.12);
-  color: #f1f5f9;
-  border-color: rgba(241, 245, 249, 0.3);
-}
-html[data-bg="night"] .status-pill.history {
-  background: rgba(71, 85, 105, 0.4);
-  color: #94a3b8;
-}
-html[data-bg="night"] .term-card-meta {
-  color: #94a3b8;
-}
-html[data-bg="night"] .term-selected-icon {
-  color: #f1f5f9;
+html[data-bg="night"] .term-menu-panel,
+html[data-theme="dark"] .term-menu-panel {
+  box-shadow: var(--md-sys-elevation-3);
 }
 
 /* 移动端与不同手机屏幕适配：缩小尺寸与防止右侧溢出 */

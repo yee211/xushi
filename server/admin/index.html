@@ -5,11 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>序时 · 管理后台</title>
-  <link rel="stylesheet" href="/admin/static/admin.css?v=20261203_02">
+  <script>try{if(localStorage.getItem('admin_theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}</script>
+  <link rel="stylesheet" href="/admin/static/admin.css?v=20261206_m3">
 </head>
 <body>
-  <div class="ambient"><i></i><i></i><i></i></div>
-
   <main id="loginView" class="login-shell">
     <form id="loginForm" class="glass login-card">
       <div class="logo">序</div>
@@ -31,12 +30,33 @@
       </div>
       <nav aria-label="后台功能">
         <p class="nav-label">管理模块</p>
-        <button class="nav active" data-module="workspace">工作台</button>
-        <button class="nav" data-module="users">用户与反馈</button>
-        <button class="nav" data-module="academic">教务管理</button>
-        <button class="nav" data-module="system">系统设置</button>
+        <button class="nav active" data-module="workspace">
+          <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+          <span>工作台</span>
+        </button>
+        <button class="nav" data-module="users">
+          <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+          <span>用户与反馈</span>
+        </button>
+        <button class="nav" data-module="academic">
+          <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3 1 9l11 6 9-4.91V17h2V9L12 3z"/></svg>
+          <span>教务管理</span>
+        </button>
+        <button class="nav" data-module="system">
+          <svg class="m3-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+          <span>系统设置</span>
+        </button>
       </nav>
-      <button id="logout" class="logout">退出登录</button>
+      <div class="sidebar-footer">
+        <button id="themeToggle" type="button" class="sidebar-action" aria-label="切换深浅色主题">
+          <svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+          <span class="btn-label">深色模式</span>
+        </button>
+        <button id="logout" type="button" class="logout">
+          <svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>
+          <span>退出登录</span>
+        </button>
+      </div>
     </aside>
 
     <main class="content">
@@ -46,7 +66,13 @@
           <h1 id="pageTitle">运行概览</h1>
           <p id="pageDescription" class="meta"></p>
         </div>
-        <div class="header-actions"><span id="refreshStatus" class="meta" role="status"></span><button id="refresh" class="ghost">刷新数据</button></div>
+        <div class="header-actions">
+          <span id="refreshStatus" class="meta" role="status"></span>
+          <button id="refresh" class="tonal" type="button">
+            <svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+            <span class="btn-label">刷新数据</span>
+          </button>
+        </div>
       </header>
       <nav id="moduleTabs" class="module-tabs" aria-label="模块内页面"></nav>
 
@@ -126,7 +152,10 @@
       <section id="adminsPage" class="page hidden">
         <div class="glass toolbar admins-toolbar">
           <span class="meta">系统管理员账号与权限管理</span>
-          <button id="openAddAdmin" type="button" class="save">+ 添加管理员</button>
+          <button id="openAddAdmin" type="button" class="save">
+            <svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            <span>添加管理员</span>
+          </button>
         </div>
         <div id="adminsList" class="admins-grid"></div>
       </section>
@@ -161,7 +190,7 @@
   <!-- 反馈处理弹窗 -->
   <dialog id="feedbackDialog">
     <form method="dialog" class="dialog-card">
-      <button class="dialog-close" value="cancel">×</button>
+      <button class="dialog-close" value="cancel" aria-label="关闭"><svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       <div id="feedbackDetail"></div>
     </form>
   </dialog>
@@ -169,7 +198,7 @@
   <!-- 用户详情与课表透视弹窗 -->
   <dialog id="userDetailDialog" class="detail-drawer" aria-label="用户详情">
     <form method="dialog" class="dialog-card" style="max-width:820px;width:95%;">
-      <button class="dialog-close" value="cancel">×</button>
+      <button class="dialog-close" value="cancel" aria-label="关闭"><svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       <div id="userDetailContent"></div>
     </form>
   </dialog>
@@ -177,7 +206,7 @@
   <!-- 课表内部课程透视弹窗 -->
   <dialog id="coursesDialog">
     <form method="dialog" class="dialog-card" style="max-width:900px;width:95%;">
-      <button class="dialog-close" value="cancel">×</button>
+      <button class="dialog-close" value="cancel" aria-label="关闭"><svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       <div id="coursesContent"></div>
     </form>
   </dialog>
@@ -185,7 +214,7 @@
   <!-- 添加管理员弹窗 -->
   <dialog id="adminDialog">
     <form id="addAdminForm" class="dialog-card" autocomplete="off">
-      <button class="dialog-close" type="button" onclick="$('adminDialog').close()">×</button>
+      <button class="dialog-close" type="button" aria-label="关闭" onclick="$('adminDialog').close()"><svg class="m3-icon sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
       <p class="eyebrow">ADMIN MANAGEMENT</p>
       <h2>添加管理员</h2>
       <label>登录账号 (3~30字符，字母/数字/下划线)<input id="newAdminUser" autocomplete="off" required pattern="[a-zA-Z0-9_-]{3,30}" placeholder="例如 op_alice"></label>
@@ -202,6 +231,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/admin/static/admin.js?v=20261203_02" defer></script>
+  <script src="/admin/static/admin.js?v=20261206_m3" defer></script>
 </body>
 </html>

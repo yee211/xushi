@@ -7,9 +7,9 @@
   ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarBackgroundColor": "#f3f6fb",
+    "navigationBarBackgroundColor": "#FFF8F8",
     "navigationBarTitleText": "序时课表",
-    "backgroundColor": "#f3f6fb",
+    "backgroundColor": "#FFF8F8",
     "backgroundTextStyle": "light"
   },
   "style": "v2",

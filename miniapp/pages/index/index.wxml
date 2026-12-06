@@ -107,7 +107,7 @@
       </view>
     </view>
 
-    <view class="timetable" wx:else bindtouchstart="onSwipeStart" bindtouchend="onSwipeEnd">
+    <view class="timetable" wx:else bindtouchstart="onSwipeStart" bindtouchend="onSwipeEnd" bindtouchcancel="onSwipeCancel">
       <view class="timetable-content">
         <view class="table-header">
           <view class="section-head"><text>{{monthLabel}}</text><text>节次</text></view>
@@ -161,7 +161,7 @@
         <text class="daily-today-label" wx:else bindtap="goDailyToday" aria-label="居中到今天">今天</text>
       </view>
       <text class="daily-schedule-name" wx:if="{{schedule}}">{{schedule.term || schedule.name}}</text>
-      <scroll-view class="daily-calendar-scroll" scroll-x enhanced show-scrollbar="{{false}}" scroll-with-animation scroll-into-view="{{dailyScrollIntoView}}">
+      <scroll-view class="daily-calendar-scroll" scroll-x scroll-with-animation scroll-into-view="{{dailyScrollIntoView}}">
         <view class="daily-strip-track">
           <view id="daily-day-{{item.key}}" class="daily-day {{item.selected ? 'selected' : ''}} {{item.isToday ? 'today' : ''}} {{item.monthLabel ? 'month-start' : ''}}" wx:for="{{dailyStripDays}}" wx:key="key" data-date="{{item.key}}" bindtap="selectDailyDate" hover-class="button-hover" aria-label="{{item.key}}{{item.isToday ? '，今天' : ''}}">
             <text class="daily-day-name">{{item.monthLabel || item.name}}</text><text class="daily-day-number">{{item.date}}</text>

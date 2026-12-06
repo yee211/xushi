@@ -92,33 +92,31 @@ const emit = defineEmits(['close', 'select-excel', 'select-academic']);
   gap: 14px;
   width: 100%;
   padding: 16px 14px;
-  border-radius: 14px;
+  border-radius: 16px;
   text-align: left;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .source-card:hover {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.16);
-  transform: translateY(-1px);
+  background: var(--md-sys-color-surface-container-high);
+  border-color: var(--md-sys-color-outline);
 }
 
 .source-card:active {
-  transform: scale(0.98);
+  transform: scale(0.99);
 }
 
 .highlight-academic {
-  background: rgba(2, 132, 199, 0.07);
-  border-color: rgba(2, 132, 199, 0.22);
+  background: var(--md-sys-color-primary-container);
+  border-color: transparent;
 }
 
 .highlight-academic:hover {
-  background: rgba(2, 132, 199, 0.12);
-  border-color: rgba(2, 132, 199, 0.35);
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 92%, var(--md-sys-color-on-primary-container));
+  border-color: var(--md-sys-color-primary);
 }
 
 .source-card-icon {
@@ -132,13 +130,13 @@ const emit = defineEmits(['close', 'select-excel', 'select-academic']);
 }
 
 .excel-icon {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 
 .academic-icon {
-  background: rgba(2, 132, 199, 0.15);
-  color: #0284c7;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-primary);
 }
 
 .source-card-info {
@@ -156,47 +154,34 @@ const emit = defineEmits(['close', 'select-excel', 'select-academic']);
 .source-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-color, #0f172a);
-}
-
-:root[data-bg="night"] .source-title {
-  color: #f8fafc;
+  color: var(--md-sys-color-on-surface);
 }
 
 .source-tag {
   font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(100, 116, 139, 0.12);
-  color: #64748b;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
   font-weight: 500;
 }
 
 .academic-tag {
-  background: rgba(2, 132, 199, 0.12);
-  color: #0284c7;
-}
-
-:root[data-bg="night"] .academic-tag {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.15);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-primary);
 }
 
 .source-desc {
   font-size: 12px;
   line-height: 1.4;
-  color: #64748b;
+  color: var(--md-sys-color-on-surface-variant);
   margin: 0;
-}
-
-:root[data-bg="night"] .source-desc {
-  color: #94a3b8;
 }
 
 .source-arrow {
   font-size: 20px;
-  color: #94a3b8;
-  opacity: 0.7;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.8;
   padding-right: 4px;
 }
 </style>

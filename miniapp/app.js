@@ -23,14 +23,14 @@ App({
     return {
       nightMode: read('night_mode') === true,
       backgroundPath: read('schedule_background') || '',
-      uiStyle: VALID_UI_STYLES.includes(rawStyle) ? rawStyle : 'glass',
-      materialColor: VALID_MATERIAL_COLORS.includes(rawColor) ? rawColor : 'blue',
+      uiStyle: VALID_UI_STYLES.includes(rawStyle) ? rawStyle : 'material',
+      materialColor: VALID_MATERIAL_COLORS.includes(rawColor) ? rawColor : 'pink',
     }
   },
-  getNavBarConfig({ nightMode = false, uiStyle = 'glass', materialColor = 'blue' } = {}) {
+  getNavBarConfig({ nightMode = false, uiStyle = 'material', materialColor = 'pink' } = {}) {
     const frontColor = nightMode ? '#ffffff' : '#000000'
     if (uiStyle === 'material') {
-      const palette = MATERIAL_NAV_COLORS[materialColor] || MATERIAL_NAV_COLORS.blue
+      const palette = MATERIAL_NAV_COLORS[materialColor] || MATERIAL_NAV_COLORS.pink
       return { frontColor, backgroundColor: nightMode ? palette.dark : palette.light }
     }
     return { frontColor, backgroundColor: nightMode ? '#0b1220' : '#f3f6fb' }

@@ -577,12 +577,20 @@ async function clearRateLimit() {
   }
 }
 
+function setRefreshState(loading, text) {
+  const btn = $('refresh')
+  if (!btn) return
+  btn.disabled = loading
+  btn.classList.toggle('is-loading', loading)
+  const label = btn.querySelector('.btn-label') || btn
+  label.textContent = text
+}
+
 let pageLoadRevision = 0
 async function loadPage() {
   const revision = ++pageLoadRevision
   $('pageError').classList.add('hidden')
-  $('refresh').disabled = true
-  $('refresh').textContent = '刷新中…'
+  setRefreshState(true, '刷新中…')
   $('refreshStatus').textContent = '正在读取数据'
   try {
     if (state.page === 'overview') await loadOverview()
@@ -602,8 +610,7 @@ async function loadPage() {
     }
   } finally {
     if (revision === pageLoadRevision) {
-      $('refresh').disabled = false
-      $('refresh').textContent = '刷新数据'
+      setRefreshState(false, '刷新数据')
       if ($('pageError').classList.contains('hidden')) $('refreshStatus').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
     }
   }
@@ -745,8 +752,32 @@ $('btnResetUser').onclick = () => {
 
 if ($('ratelimitSubmitBtn')) $('ratelimitSubmitBtn').onclick = clearRateLimit
 
+function syncThemeToggle() {
+  const btn = $('themeToggle')
+  if (!btn) return
+  const isDark = document.documentElement.dataset.theme === 'dark'
+  const label = btn.querySelector('.btn-label')
+  const iconPath = btn.querySelector('path')
+  if (label) label.textContent = isDark ? '浅色模式' : '深色模式'
+  if (iconPath) {
+    iconPath.setAttribute('d', isDark
+      ? 'M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z'
+      : 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z')
+  }
+  btn.setAttribute('aria-pressed', String(isDark))
+}
+if ($('themeToggle')) {
+  $('themeToggle').onclick = () => {
+    const nextDark = document.documentElement.dataset.theme !== 'dark'
+    if (nextDark) document.documentElement.dataset.theme = 'dark'
+    else delete document.documentElement.dataset.theme
+    try { localStorage.setItem('admin_theme', nextDark ? 'dark' : 'light') } catch {}
+    syncThemeToggle()
+  }
+}
+
 // Defer startup until polling state below has been initialized.
-window.addEventListener('DOMContentLoaded', () => { if(state.token){$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');restoreLocation()} })
+window.addEventListener('DOMContentLoaded', () => { syncThemeToggle(); if(state.token){$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');restoreLocation()} })
 
 
 
@@ -993,7 +1024,7 @@ async function loadAcademicConnection() {
       if (!viewAlive() || !$('schoolLoginStatus')) return
       const previousState = $('schoolLoginStatus').dataset.state
       $('schoolLoginStatus').dataset.state = latest.state
-      $('schoolLoginStatus').style.color = latest.state === 'connected' ? '#16804a' : ''
+      $('schoolLoginStatus').classList.toggle('good', latest.state === 'connected')
       if (latest.state === 'connected' && previousState !== 'connected') toast('学校账号连接成功，自动维护已启动')
       if (latest.state === 'needs_login' && previousState !== 'needs_login') toast('学校连接需要人工登录，请重新发起登录')
       const maintenanceLabels = { connected: '正常维护', retrying: '等待自动重试', recovering: '正在恢复', checking: '正在验证', needs_login: '等待人工登录', ready_for_code: '等待获取验证码', waiting_code: '等待输入验证码', manual_waiting: '等待人工登录', waiting_qr: '等待微信扫码', security_verification: '等待安全验证', sending_code: '确认短信发送中', sms_unconfirmed: '短信发送未确认', stopped: '已停止', not_started: '未启动', error: '维护异常' }

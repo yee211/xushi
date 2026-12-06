@@ -21,6 +21,31 @@ const versionData = ref({ ...defaultVersion });
 const showModal = ref(false);
 const modalTab = ref('wechat'); // 'wechat' | 'android'
 const copySuccess = ref(false);
+const isDark = ref((() => {
+  try {
+    return localStorage.getItem('xushi_theme') === 'dark';
+  } catch {
+    return false;
+  }
+})());
+
+function applyLandingTheme(dark) {
+  if (dark) {
+    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.dataset.bg = 'night';
+  } else {
+    delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.bg;
+  }
+}
+
+function toggleTheme() {
+  isDark.value = !isDark.value;
+  try {
+    localStorage.setItem('xushi_theme', isDark.value ? 'dark' : 'light');
+  } catch {}
+  applyLandingTheme(isDark.value);
+}
 
 const qrCodeUrl = computed(() => {
   const url = encodeURIComponent(versionData.value.downloadUrl);
@@ -71,6 +96,7 @@ function scrollToTutorial() {
 }
 
 onMounted(() => {
+  applyLandingTheme(isDark.value);
   fetchVersion();
 });
 </script>
@@ -89,6 +115,20 @@ onMounted(() => {
         </div>
 
         <nav class="app-bar-actions" aria-label="主要导航">
+          <button
+            type="button"
+            class="m3-btn m3-btn-icon-only"
+            :aria-label="isDark ? '切换为浅色模式' : '切换为深色模式'"
+            :title="isDark ? '浅色模式' : '深色模式'"
+            @click="toggleTheme"
+          >
+            <svg v-if="isDark" class="m3-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/>
+            </svg>
+            <svg v-else class="m3-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+            </svg>
+          </button>
           <a class="m3-btn m3-btn-text" href="/?mode=app">打开网页版</a>
           <button class="m3-btn m3-btn-text" @click="scrollToTutorial">
             <svg class="m3-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -483,33 +523,36 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.platform-label { color: #0b57d0; font-size: .85rem; letter-spacing: .08em; margin: 24px 0 0; }
+.platform-label { color: var(--md-sys-color-primary); font-size: .85rem; letter-spacing: .08em; margin: 24px 0 0; font-weight: 600; }
 .quick-access { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; margin-bottom: 32px; }
-.quick-access-code, .quick-access-web { background: white; border: 1px solid #e0e3e7; border-radius: 24px; padding: 28px; }
+.quick-access-code, .quick-access-web {
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 24px;
+  padding: 28px;
+}
 .quick-access-code { display: flex; align-items: center; gap: 24px; }
-.quick-access-code img { flex: 0 0 auto; width: 160px; height: 160px; object-fit: contain; }
-.quick-access h2 { font-size: 1.35rem; margin: 14px 0 10px; }
-.quick-access p { color: #5e6368; line-height: 1.8; font-size: .9rem; margin: 0 0 18px; }
-.miniapp-code { display: block; width: 240px; max-width: 100%; height: auto; margin: 0 auto 16px; }
-.m3-btn:focus-visible, .m3-segment-btn:focus-visible { outline: 3px solid #0b57d0; outline-offset: 4px; }
-@media (max-width: 860px) { .quick-access { grid-template-columns: 1fr; } .app-bar-inner { flex-wrap: wrap; gap: 12px; } .app-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; } }
-@media (max-width: 520px) { .quick-access-code { flex-direction: column; text-align: center; } .quick-access-code, .quick-access-web { padding: 24px 20px; } .app-bar-actions .m3-btn { padding: 8px 12px; font-size: .78rem; } .brand-text .m3-chip { display: none; } }
-/* ==========================================================================
-   Google Material 3 (Material Design 3 / M3) 设计系统
-   配色契约：
-   - Surface / Background: #f8f9fa / #ffffff (明亮清洁、柔和开阔)
-   - Primary: #0b57d0 (Google M3 Blue)
-   - Primary Container: #d3e3fd, On-Primary Container: #041e49
-   - Secondary (WeChat Green): #0f8f4c / #e6f7ec
-   - Neutral Surface Containers: #f0f4f9, #e9eef6, #e0e3e7
-   - Typography: Google Sans, Roboto, PingFang SC
-   ========================================================================== */
+.quick-access-code img {
+  flex: 0 0 auto;
+  width: 160px;
+  height: 160px;
+  object-fit: contain;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 6px;
+}
+.quick-access h2 { font-size: 1.35rem; margin: 14px 0 10px; color: var(--md-sys-color-on-surface); }
+.quick-access p { color: var(--md-sys-color-on-surface-variant); line-height: 1.8; font-size: .9rem; margin: 0 0 18px; }
+.miniapp-code { display: block; width: 240px; max-width: 100%; height: auto; margin: 0 auto 16px; border-radius: 16px; background: #ffffff; padding: 8px; }
+.m3-btn:focus-visible, .m3-segment-btn:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; }
+@media (max-width: 860px) { .quick-access { grid-template-columns: 1fr; } .app-bar-inner { flex-wrap: wrap; gap: 12px; } .app-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } }
+@media (max-width: 520px) { .quick-access-code { flex-direction: column; text-align: center; } .quick-access-code, .quick-access-web { padding: 24px 20px; } .app-bar-actions .m3-btn:not(.m3-btn-icon-only) { padding: 8px 12px; font-size: .78rem; } .brand-text .m3-chip { display: none; } }
 
 .m3-app {
   min-height: 100vh;
-  background-color: #f8f9fa;
-  color: #1f1f1f;
-  font-family: "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-font-plain);
   -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
@@ -520,10 +563,8 @@ onMounted(() => {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(248, 249, 250, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid #e0e3e7;
+  background: var(--md-sys-color-surface-container-low);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 .app-bar-inner {
   max-width: 1100px;
@@ -542,7 +583,6 @@ onMounted(() => {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 .brand-text {
   display: flex;
@@ -551,9 +591,14 @@ onMounted(() => {
 }
 .brand-title {
   font-size: 1.25rem;
-  font-weight: 700;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   letter-spacing: -0.02em;
+}
+.app-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* M3 通用按钮系统 (Pill Shape) */
@@ -563,16 +608,24 @@ onMounted(() => {
   justify-content: center;
   gap: 8px;
   padding: 10px 20px;
-  border-radius: 100px; /* M3 标准 Pill 药丸按钮 */
+  border-radius: 9999px;
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+  transition: background-color 0.2s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1), border-color 0.2s cubic-bezier(0.2, 0, 0, 1);
   text-decoration: none;
 }
-.m3-btn:active {
-  transform: scale(0.98);
+.m3-btn-icon-only {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+}
+.m3-btn-icon-only:hover {
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
 }
 .m3-icon {
   width: 18px;
@@ -585,70 +638,73 @@ onMounted(() => {
 }
 
 .m3-btn-filled {
-  background: #0b57d0;
-  color: #ffffff;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
 }
 .m3-btn-filled:hover {
-  background: #0842a0;
-  box-shadow: 0 1px 3px 1px rgba(11, 87, 208, 0.25);
+  box-shadow: var(--md-sys-elevation-1);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 92%, var(--md-sys-color-on-primary));
 }
 
 .m3-btn-tonal {
-  background: #e9eef6;
-  color: #1f1f1f;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
 }
 .m3-btn-tonal:hover {
-  background: #dbe4f0;
+  box-shadow: var(--md-sys-elevation-1);
+  background: color-mix(in srgb, var(--md-sys-color-secondary-container) 92%, var(--md-sys-color-on-secondary-container));
 }
 
 .m3-btn-outlined {
   background: transparent;
-  border-color: #c4c7c5;
-  color: #1f1f1f;
+  border-color: var(--md-sys-color-outline);
+  color: var(--md-sys-color-primary);
 }
 .m3-btn-outlined:hover {
-  background: rgba(31, 31, 31, 0.04);
+  background: var(--md-sys-state-hover-primary);
+  border-color: var(--md-sys-color-primary);
 }
 
 .m3-btn-text {
   background: transparent;
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
 }
 .m3-btn-text:hover {
-  background: rgba(31, 31, 31, 0.05);
-  color: #1f1f1f;
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
 }
 
 .m3-btn-wx-filled {
-  background: #0f8f4c;
-  color: #ffffff;
+  background: var(--md-sys-color-tertiary);
+  color: var(--md-sys-color-on-tertiary);
 }
 .m3-btn-wx-filled:hover {
-  background: #0c733d;
-  box-shadow: 0 3px 12px rgba(15, 143, 76, 0.25);
+  box-shadow: var(--md-sys-elevation-1);
+  background: color-mix(in srgb, var(--md-sys-color-tertiary) 92%, var(--md-sys-color-on-tertiary));
 }
 
 .m3-btn-android-filled {
-  background: #0b57d0;
-  color: #ffffff;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
 }
 .m3-btn-android-filled:hover {
-  background: #0842a0;
-  box-shadow: 0 3px 12px rgba(11, 87, 208, 0.25);
+  box-shadow: var(--md-sys-elevation-1);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 92%, var(--md-sys-color-on-primary));
 }
 
 .m3-btn-wx-tonal {
-  background: #e6f7ec;
-  color: #0c733d;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 .m3-btn-wx-tonal:hover {
-  background: #cfeed8;
+  box-shadow: var(--md-sys-elevation-1);
+  background: color-mix(in srgb, var(--md-sys-color-tertiary-container) 92%, var(--md-sys-color-on-tertiary-container));
 }
 
 .m3-btn-large {
   padding: 14px 28px;
   font-size: 0.96rem;
-  border-radius: 100px;
+  border-radius: 9999px;
 }
 .m3-btn-full {
   width: 100%;
@@ -669,24 +725,24 @@ onMounted(() => {
 .m3-chip-sm {
   padding: 2px 8px;
   font-size: 0.7rem;
-  background: #e9eef6;
-  color: #444746;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
 }
 .m3-chip-wx {
-  background: #e6f7ec;
-  color: #0c733d;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 .m3-chip-android {
-  background: #d3e3fd;
-  color: #041e49;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 .m3-chip-neutral {
-  background: #e0e3e7;
-  color: #444746;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
 }
 .m3-chip-amber {
-  background: #fef7e0;
-  color: #b06000;
+  background: var(--md-sys-color-warning-container);
+  color: var(--md-sys-color-on-warning-container);
 }
 
 /* 主内容区域 */
@@ -704,42 +760,24 @@ onMounted(() => {
   text-align: center;
   padding: 20px 0 55px;
 }
-.m3-badge-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #e8f0fe;
-  color: #1967d2;
-  padding: 6px 16px;
-  border-radius: 100px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  margin-bottom: 24px;
-}
-.m3-badge-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #1a73e8;
-}
 
 .m3-hero-headline {
   font-size: 2.85rem;
   line-height: 1.25;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.03em;
-  color: #1f1f1f;
+  color: var(--md-sys-color-on-surface);
   margin: 0 0 18px;
 }
 .m3-hero-accent {
-  color: #0b57d0;
+  color: var(--md-sys-color-primary);
 }
 .m3-hero-subhead {
   max-width: 640px;
   margin: 0 auto 36px;
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   line-height: 1.65;
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
 }
 .m3-hero-cta {
   display: flex;
@@ -749,7 +787,7 @@ onMounted(() => {
   flex-wrap: wrap;
 }
 
-/* M3 双端卡片系统 (M3 Elevated Cards) */
+/* M3 双端卡片系统 */
 .m3-platforms {
   margin-bottom: 60px;
 }
@@ -760,27 +798,17 @@ onMounted(() => {
 }
 
 .m3-card {
-  background: #ffffff;
-  border-radius: 28px; /* M3 标准大圆角 */
+  background: var(--md-sys-color-surface-container-lowest);
+  border-radius: 28px;
   padding: 32px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-  border: 1px solid #e0e3e7;
-  transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.25s cubic-bezier(0.2, 0, 0, 1);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  transition: box-shadow 0.25s cubic-bezier(0.2, 0, 0, 1), border-color 0.25s cubic-bezier(0.2, 0, 0, 1);
 }
 .m3-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.09);
-}
-
-.m3-card-wx {
-  background: linear-gradient(180deg, #ffffff 0%, #f6fcf8 100%);
-  border-color: #d1ebd8;
-}
-.m3-card-android {
-  background: linear-gradient(180deg, #ffffff 0%, #f4f8fd 100%);
-  border-color: #d5e4f7;
+  box-shadow: var(--md-sys-elevation-2);
+  border-color: var(--md-sys-color-outline);
 }
 
 .m3-card-header {
@@ -799,12 +827,12 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .m3-avatar-wx {
-  background: #e6f7ec;
-  color: #0f8f4c;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 .m3-avatar-android {
-  background: #d3e3fd;
-  color: #0b57d0;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 
 .m3-header-meta {
@@ -814,13 +842,13 @@ onMounted(() => {
 }
 .m3-card-title {
   font-size: 1.35rem;
-  font-weight: 700;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   margin: 2px 0 0;
 }
 .m3-card-sub {
   font-size: 0.88rem;
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
   margin: 0;
 }
 
@@ -854,12 +882,12 @@ onMounted(() => {
   margin-top: 2px;
 }
 .m3-list-icon-wx {
-  background: #e6f7ec;
-  color: #0f8f4c;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 .m3-list-icon-android {
-  background: #d3e3fd;
-  color: #0b57d0;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 .m3-list-text {
   display: flex;
@@ -867,11 +895,11 @@ onMounted(() => {
 }
 .m3-list-text strong {
   font-size: 0.95rem;
-  color: #1f1f1f;
+  color: var(--md-sys-color-on-surface);
 }
 .m3-list-text span {
   font-size: 0.84rem;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
   line-height: 1.4;
 }
 
@@ -886,13 +914,13 @@ onMounted(() => {
   font-weight: 700;
 }
 
-/* 使用教程链路 (M3 Tutorial Stepper Cards) */
+/* 使用教程链路 */
 .m3-tutorial {
   margin-bottom: 60px;
 }
 .m3-section-sub {
   font-size: 0.95rem;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
   margin: 8px 0 0;
 }
 .m3-tutorial-grid {
@@ -901,19 +929,17 @@ onMounted(() => {
   gap: 24px;
 }
 .m3-step-card {
-  background: #ffffff;
+  background: var(--md-sys-color-surface-container-lowest);
   border-radius: 24px;
-  border: 1px solid #e0e3e7;
+  border: 1px solid var(--md-sys-color-outline-variant);
   padding: 28px 24px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-  transition: all 0.25s cubic-bezier(0.2, 0, 0, 1);
+  transition: box-shadow 0.25s cubic-bezier(0.2, 0, 0, 1), border-color 0.25s cubic-bezier(0.2, 0, 0, 1);
 }
 .m3-step-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
-  border-color: #c4c7c5;
+  box-shadow: var(--md-sys-elevation-1);
+  border-color: var(--md-sys-color-outline);
 }
 .m3-step-badge-wrap {
   display: flex;
@@ -923,21 +949,20 @@ onMounted(() => {
 }
 .m3-step-num {
   font-size: 1.6rem;
-  font-weight: 800;
-  color: #0b57d0;
+  font-weight: 700;
+  color: var(--md-sys-color-primary);
   letter-spacing: -0.04em;
-  font-family: "Google Sans", sans-serif;
 }
 .m3-step-title {
   font-size: 1.2rem;
-  font-weight: 700;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   margin: 0 0 10px;
 }
 .m3-step-desc {
   font-size: 0.88rem;
   line-height: 1.6;
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
   margin: 0 0 18px;
   flex: 1;
 }
@@ -946,7 +971,7 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  background: #f0f4f9;
+  background: var(--md-sys-color-surface-container-low);
   padding: 10px 12px;
   border-radius: 12px;
   margin-bottom: 16px;
@@ -954,38 +979,38 @@ onMounted(() => {
   font-weight: 600;
 }
 .m3-path-node {
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
 }
 .m3-path-arrow {
-  color: #94a3b8;
+  color: var(--md-sys-color-outline);
   font-weight: 700;
 }
 .highlight-blue {
-  color: #0b57d0;
+  color: var(--md-sys-color-primary);
 }
 .highlight-green {
-  color: #0f8f4c;
+  color: var(--md-sys-color-tertiary);
 }
 .highlight-amber {
-  color: #b06000;
+  color: var(--md-sys-color-warning);
 }
 .m3-step-tip {
-  background: #f8f9fa;
-  border-left: 3px solid #0b57d0;
+  background: var(--md-sys-color-surface-container-low);
+  border-left: 3px solid var(--md-sys-color-primary);
   padding: 10px 12px;
   border-radius: 0 8px 8px 0;
   font-size: 0.8rem;
   line-height: 1.5;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
 }
 .m3-step-card:nth-child(2) .m3-step-tip {
-  border-left-color: #0f8f4c;
+  border-left-color: var(--md-sys-color-tertiary);
 }
 .m3-step-card:nth-child(3) .m3-step-tip {
-  border-left-color: #b06000;
+  border-left-color: var(--md-sys-color-warning);
 }
 
-/* 4 大核心特性网格 (M3 Tonal Surface Cards) */
+/* 4 大核心特性网格 */
 .m3-features {
   padding-top: 10px;
 }
@@ -995,8 +1020,8 @@ onMounted(() => {
 }
 .m3-section-title {
   font-size: 1.6rem;
-  font-weight: 700;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   margin: 10px 0 0;
 }
 
@@ -1006,17 +1031,15 @@ onMounted(() => {
   gap: 18px;
 }
 .m3-feature-card {
-  background: #ffffff;
+  background: var(--md-sys-color-surface-container-lowest);
   border-radius: 20px;
   padding: 24px 20px;
-  border: 1px solid #e0e3e7;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  transition: box-shadow 0.2s cubic-bezier(0.2, 0, 0, 1), border-color 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 .m3-feature-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  border-color: #c4c7c5;
+  box-shadow: var(--md-sys-elevation-1);
+  border-color: var(--md-sys-color-outline);
 }
 .m3-feature-icon-box {
   width: 44px;
@@ -1028,38 +1051,38 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 .m3-icon-box-blue {
-  background: #e8f0fe;
-  color: #1a73e8;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 .m3-icon-box-green {
-  background: #e6f4ea;
-  color: #137333;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 .m3-icon-box-amber {
-  background: #fef7e0;
-  color: #b06000;
+  background: var(--md-sys-color-warning-container);
+  color: var(--md-sys-color-on-warning-container);
 }
 .m3-icon-box-purple {
-  background: #f3e8fd;
-  color: #8430ce;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
 }
 .m3-feature-card h3 {
   font-size: 1.05rem;
-  font-weight: 700;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   margin: 0 0 8px;
 }
 .m3-feature-card p {
   font-size: 0.84rem;
   line-height: 1.6;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
   margin: 0;
 }
 
 /* 页脚 */
 .m3-footer {
-  border-top: 1px solid #e0e3e7;
-  background: #ffffff;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
   padding: 24px;
   margin-top: auto;
 }
@@ -1070,7 +1093,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   font-size: 0.85rem;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
   flex-wrap: wrap;
   gap: 12px;
 }
@@ -1090,23 +1113,21 @@ onMounted(() => {
   gap: 10px;
 }
 .m3-footer-links a {
-  color: #1a73e8;
+  color: var(--md-sys-color-primary);
   text-decoration: none;
 }
 .m3-footer-links a:hover {
   text-decoration: underline;
 }
 .m3-sep {
-  color: #c4c7c5;
+  color: var(--md-sys-color-outline);
 }
 
-/* M3 弹窗系统 (Material 3 Dialog & Scrim) */
+/* M3 弹窗系统 */
 .m3-dialog-scrim {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--md-sys-color-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1114,62 +1135,65 @@ onMounted(() => {
   padding: 20px;
 }
 .m3-dialog {
-  background: #ffffff;
-  border-radius: 28px; /* M3 标准 Dialog 圆角 */
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 28px;
   width: 100%;
   max-width: 420px;
   padding: 28px;
   position: relative;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--md-sys-elevation-3);
   box-sizing: border-box;
+  color: var(--md-sys-color-on-surface);
 }
 .m3-dialog-close {
   position: absolute;
-  top: 18px;
-  right: 18px;
-  background: #f0f4f9;
+  top: 16px;
+  right: 16px;
+  background: transparent;
   border: none;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
   font-size: 1rem;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s;
+  transition: background-color 0.2s;
 }
 .m3-dialog-close:hover {
-  background: #e0e3e7;
-  color: #1f1f1f;
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
 }
 
-/* M3 Segmented Button (分段控件) */
+/* M3 Segmented Button */
 .m3-segmented-control {
   display: flex;
-  background: #f0f4f9;
-  border-radius: 100px;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
   padding: 4px;
   margin-bottom: 24px;
-  margin-right: 36px;
+  margin-right: 40px;
 }
 .m3-segment-btn {
   flex: 1;
   padding: 8px 12px;
-  border-radius: 100px;
+  border-radius: 9999px;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
   border: none;
   background: transparent;
-  color: #444746;
+  color: var(--md-sys-color-on-surface-variant);
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
+  transition: background-color 0.2s cubic-bezier(0.2, 0, 0, 1), color 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 .m3-segment-btn.active {
-  background: #ffffff;
-  color: #0b57d0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: 600;
 }
 
 .m3-dialog-center {
@@ -1180,30 +1204,23 @@ onMounted(() => {
 }
 
 .m3-qr-card-wx {
-  background: #f2f9f4;
-  border: 1px solid #cce8d5;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 20px;
   padding: 24px;
   width: 100%;
   box-sizing: border-box;
   margin-bottom: 18px;
 }
-.m3-qr-avatar {
-  width: 60px;
-  height: 60px;
-  border-radius: 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  margin-bottom: 12px;
-}
 .m3-dialog-title {
   font-size: 1.25rem;
-  font-weight: 700;
-  color: #1f1f1f;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   margin: 0 0 4px;
 }
 .m3-dialog-sub {
   font-size: 0.85rem;
-  color: #0f8f4c;
+  color: var(--md-sys-color-tertiary);
   margin: 0;
   font-weight: 500;
 }
@@ -1216,20 +1233,21 @@ onMounted(() => {
 }
 .m3-guide-label {
   font-size: 0.8rem;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
   font-weight: 600;
   text-align: left;
 }
 .m3-search-input-sim {
-  background: #f0f4f9;
-  border: 1px solid #e0e3e7;
+  background: var(--md-sys-color-surface-container-low);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: 12px;
   padding: 12px 16px;
-  font-size: 0.92rem;
-  color: #1f1f1f;
+  font-size: 0.9rem;
+  color: var(--md-sys-color-on-surface);
   display: flex;
   align-items: center;
   gap: 8px;
+  text-align: left;
 }
 .m3-sim-icon {
   font-size: 1rem;
@@ -1248,12 +1266,11 @@ onMounted(() => {
   border-radius: 16px;
   background: #ffffff;
   padding: 10px;
-  border: 1px solid #e0e3e7;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--md-sys-color-outline-variant);
 }
 .m3-qr-hint {
   font-size: 0.82rem;
-  color: #5e6368;
+  color: var(--md-sys-color-on-surface-variant);
   margin: 0;
 }
 
@@ -1262,29 +1279,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.m3-changelog-box {
-  margin-top: 16px;
-  width: 100%;
-  text-align: left;
-  background: #f0f4f9;
-  border-radius: 12px;
-  padding: 12px 16px;
-  font-size: 0.8rem;
-  color: #444746;
-  box-sizing: border-box;
-}
-.m3-changelog-title {
-  font-weight: 700;
-  color: #1f1f1f;
-}
-.m3-changelog-box ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
-}
-.m3-changelog-box li {
-  margin-bottom: 3px;
 }
 
 /* 响应式断点 */

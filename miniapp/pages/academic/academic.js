@@ -14,22 +14,22 @@ function readThemePrefs() {
   return {
     nightMode: read('night_mode') === true,
     backgroundPath: read('schedule_background') || '',
-    uiStyle: rawStyle === 'material' ? 'material' : 'glass',
-    materialColor: MATERIAL_NAV_COLORS[rawColor] ? rawColor : 'blue',
+    uiStyle: rawStyle === 'glass' || rawStyle === 'material' ? rawStyle : 'material',
+    materialColor: MATERIAL_NAV_COLORS[rawColor] ? rawColor : 'pink',
   }
 }
 function navBarConfig(theme) {
   if (app && typeof app.getNavBarConfig === 'function') return app.getNavBarConfig(theme)
   const frontColor = theme.nightMode ? '#ffffff' : '#000000'
   if (theme.uiStyle === 'material') {
-    const palette = MATERIAL_NAV_COLORS[theme.materialColor] || MATERIAL_NAV_COLORS.blue
+    const palette = MATERIAL_NAV_COLORS[theme.materialColor] || MATERIAL_NAV_COLORS.pink
     return { frontColor, backgroundColor: theme.nightMode ? palette.dark : palette.light }
   }
   return { frontColor, backgroundColor: theme.nightMode ? '#0b1220' : '#f3f6fb' }
 }
 
 Page({
-  data: { nightMode: false, backgroundPath: '', uiStyle: 'glass', materialColor: 'blue', syncStatus: '', bound: null, lastSyncedText: '', keyword: '', students: [], selected: null, terms: [], termIndex: 0, busy: false, error: '', notice: '', searched: false },
+  data: { nightMode: false, backgroundPath: '', uiStyle: 'material', materialColor: 'pink', syncStatus: '', bound: null, lastSyncedText: '', keyword: '', students: [], selected: null, terms: [], termIndex: 0, busy: false, error: '', notice: '', searched: false },
   onShow() {
     const theme = readThemePrefs()
     this.hidden = false

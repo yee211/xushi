@@ -1101,7 +1101,7 @@ async function startHtmlImport(data) {
 
 // 自定义背景色板映射
 const BG_COLORS = {
-  default: '#FFFFFF',
+  default: '#F8FAFD',
   cream:   '#FAF8F5',
   stone:   '#F4F3F0',
   paper:   '#F9F6F0',
@@ -1116,11 +1116,45 @@ const BG_COLORS = {
 const savedCustomBg = localStorage.getItem('schedule_custom_bg') || 'default';
 const customBg = ref(savedCustomBg);
 const bgPickerOpen = ref(false);
+const darkMode = ref((() => {
+  try {
+    return localStorage.getItem('xushi_theme') === 'dark';
+  } catch {
+    return false;
+  }
+})());
+
+function applyThemeAttributes(isDark) {
+  if (isDark) {
+    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.dataset.bg = 'night';
+    document.documentElement.style.removeProperty('--minimal-bg-page');
+    document.body.style.removeProperty('background-color');
+  } else {
+    delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.bg;
+  }
+}
+
+function toggleDarkMode() {
+  darkMode.value = !darkMode.value;
+  try {
+    localStorage.setItem('xushi_theme', darkMode.value ? 'dark' : 'light');
+  } catch {}
+  applyThemeAttributes(darkMode.value);
+  if (!darkMode.value) {
+    applyBg(customBg.value);
+  }
+}
 
 function applyBg(id, hex = null) {
   customBg.value = id;
   localStorage.setItem('schedule_custom_bg', id);
-  const color = hex || BG_COLORS[id] || '#FFFFFF';
+  if (darkMode.value) {
+    applyThemeAttributes(true);
+    return;
+  }
+  const color = hex || BG_COLORS[id] || '#F8FAFD';
   document.documentElement.style.setProperty('--minimal-bg-page', color);
   document.body.style.backgroundColor = color;
 }
@@ -1182,7 +1216,10 @@ function readLocalJson(key) {
 
 onMounted(async () => {
   await refreshSavedAccounts();
-  applyBg(customBg.value);
+  applyThemeAttributes(darkMode.value);
+  if (!darkMode.value) {
+    applyBg(customBg.value);
+  }
 
   if (!showApp.value) {
     // 网页端宣传页模式，无需拉取课表与登录状态（开屏层仅原生端存在）
@@ -1320,10 +1357,12 @@ onUnmounted(() => {
         :schedule="schedule"
         @open-import="importSourceOpen = true"
         :custom-bg="customBg"
+        :dark-mode="darkMode"
         :app-version="CURRENT_VERSION_NAME"
         :is-native="isNative"
         @open-academic="academicQueryOpen = true"
         @open-bg-picker="bgPickerOpen = true"
+        @toggle-dark-mode="toggleDarkMode"
         @check-update="handleCheckUpdate(false)"
           @open-feedback="feedbackOpen = true"
         @logout="logout"

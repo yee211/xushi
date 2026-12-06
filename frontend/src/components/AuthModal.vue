@@ -122,7 +122,7 @@ function switchMode(mode) {
 
 <style scoped>
 .auth-card{max-height:calc(100dvh - 36px);overflow-y:auto}.saved-accounts{max-height:230px;overflow-y:auto}
-.saved-accounts{margin-bottom:16px}.saved-accounts>p{font-size:13px;color:#64748b}.saved-account-row{display:flex;align-items:center;border:1px solid #dce3ea;border-radius:14px;margin-top:8px;overflow:hidden}.saved-account-login{flex:1;min-width:0;text-align:left;padding:12px;background:transparent;border:0;cursor:pointer}.saved-account-login strong,.saved-account-login small{display:block;overflow-wrap:anywhere}.saved-account-login small{margin-top:3px;color:#64748b}.saved-account-remove{border:0;background:transparent;padding:12px;color:#64748b;cursor:pointer}.auth-form .remember-account{display:flex;align-items:center;gap:8px;font-size:13px}.auth-form .remember-account input{width:16px;height:16px;padding:0;flex-shrink:0}
+.saved-accounts{margin-bottom:16px}.saved-accounts>p{font-size:13px;color:var(--md-sys-color-on-surface-variant)}.saved-account-row{display:flex;align-items:center;border:1px solid var(--md-sys-color-outline-variant);background:var(--md-sys-color-surface-container-low);border-radius:14px;margin-top:8px;overflow:hidden}.saved-account-login{flex:1;min-width:0;text-align:left;padding:12px;background:transparent;border:0;color:var(--md-sys-color-on-surface);cursor:pointer}.saved-account-login strong,.saved-account-login small{display:block;overflow-wrap:anywhere}.saved-account-login small{margin-top:3px;color:var(--md-sys-color-on-surface-variant)}.saved-account-remove{border:0;background:transparent;padding:12px;color:var(--md-sys-color-on-surface-variant);cursor:pointer}.auth-form .remember-account{display:flex;align-items:center;gap:8px;font-size:13px}.auth-form .remember-account input{width:16px;height:16px;padding:0;flex-shrink:0}
 .auth-version-bar {
   margin-top: 16px;
   display: flex;
@@ -130,7 +130,7 @@ function switchMode(mode) {
   justify-content: center;
   gap: 6px;
   font-size: 0.78rem;
-  color: #94a3b8;
+  color: var(--md-sys-color-on-surface-variant);
 }
 .auth-version-sep {
   opacity: 0.5;
@@ -138,16 +138,17 @@ function switchMode(mode) {
 .auth-check-btn {
   background: none;
   border: none;
-  color: #0284c7;
+  color: var(--md-sys-color-primary);
   font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 4px;
-  transition: opacity 0.2s;
+  border-radius: 9999px;
+  text-decoration: none;
+  transition: opacity 0.2s, background-color 0.2s;
 }
 .auth-check-btn:hover {
-  opacity: 0.8;
-  text-decoration: underline;
+  background: var(--md-sys-state-hover-primary);
+  text-decoration: none;
 }
 </style>

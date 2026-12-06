@@ -270,11 +270,27 @@ const weekdays = ['','周一','周二','周三','周四','周五','周六','周�
 </template>
 
 <style scoped>
-.academic-overlay{box-sizing:border-box;position:fixed;inset:0;z-index:1800;background:#17233466;display:flex;align-items:center;justify-content:center;padding:16px}
-.academic-panel{box-sizing:border-box;background:var(--minimal-bg-page,#fff);color:#263743;border-radius:24px;padding:24px;width:min(800px,100%);max-height:90dvh;overflow:auto;box-shadow:0 20px 60px #0002}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}h2{margin:0;font-size:23px}header p{margin:6px 0;color:#667786}button,input,select{font:inherit;border:1px solid #d5dde4;border-radius:10px;padding:9px 12px;background:#fff;color:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}label{display:flex;flex-direction:column;gap:6px;font-size:13px}input{width:170px}.academic-search-label{flex:1;min-width:220px}.academic-search-label input{width:100%;box-sizing:border-box}select{max-width:200px}.academic-error{color:#a44236}.academic-meta{color:#687b88;font-size:13px}
+.academic-overlay{box-sizing:border-box;position:fixed;inset:0;z-index:1800;background:var(--md-sys-color-scrim);display:flex;align-items:center;justify-content:center;padding:16px}
+.academic-panel{box-sizing:border-box;background:var(--md-sys-color-surface-container-lowest);color:var(--md-sys-color-on-surface);border:1px solid var(--md-sys-color-outline-variant);border-radius:28px;padding:24px;width:min(800px,100%);max-height:90dvh;overflow:auto;box-shadow:var(--md-sys-elevation-3)}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+h2{margin:0;font-size:22px;font-weight:500;color:var(--md-sys-color-on-surface)}
+header p{margin:6px 0;color:var(--md-sys-color-on-surface-variant)}
+button,input,select{font:inherit;border:1px solid var(--md-sys-color-outline);border-radius:12px;padding:9px 14px;background:var(--md-sys-color-surface-container-lowest);color:var(--md-sys-color-on-surface)}
+button{cursor:pointer;border-radius:9999px;background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);border-color:transparent;font-weight:500;transition:box-shadow 0.16s ease}
+button[type="submit"]{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)}
+button:hover:not(:disabled){box-shadow:var(--md-sys-elevation-1)}
+button:disabled{opacity:.38;cursor:default;box-shadow:none}
+form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--md-sys-color-on-surface-variant)}
+input{width:170px}
+input:focus,select:focus{border-color:var(--md-sys-color-primary);box-shadow:inset 0 0 0 1px var(--md-sys-color-primary);outline:none}
+.academic-search-label{flex:1;min-width:220px}
+.academic-search-label input{width:100%;box-sizing:border-box}
+select{max-width:200px}
+.academic-error{color:var(--md-sys-color-error)}
+.academic-meta{color:var(--md-sys-color-on-surface-variant);font-size:13px}
 
-/* 学生列表滚动容器：支持向下滚动查看更多学生，防重名遮挡与显示不全 */
+/* 学生列表滚动容器 */
 .academic-students {
   display: flex;
   flex-direction: column;
@@ -293,35 +309,50 @@ header{display:flex;justify-content:space-between;align-items:center;margin-bott
   gap: 4px;
   width: 100%;
   box-sizing: border-box;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #fff;
-  border: 1px solid #d5dde4;
-  transition: all 0.15s ease;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.academic-students button:hover:not(:disabled) {
+  background: var(--md-sys-color-surface-container-high);
+  box-shadow: none;
 }
 .student-item-header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .student-grade-tag {
   font-size: 11px;
-  background: #e2e8f0;
-  color: #334155;
-  padding: 1px 6px;
-  border-radius: 9999px;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  padding: 2px 8px;
+  border-radius: 8px;
   font-weight: 600;
 }
 .academic-students span {
   font-size: 12px;
-  color: #687b88;
+  color: var(--md-sys-color-on-surface-variant);
   word-break: break-all;
 }
 .selected {
-  border-color: #0284c7 !important;
-  background: #eff6ff !important;
-  box-shadow: 0 0 0 1px #0284c7;
+  border-color: var(--md-sys-color-primary) !important;
+  background: var(--md-sys-color-secondary-container) !important;
+  color: var(--md-sys-color-on-secondary-container) !important;
+  box-shadow: none !important;
 }
 
-.academic-term{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:20px}.academic-table{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid #e2e8ed}th{white-space:nowrap}td:nth-child(2){min-width:90px}td:nth-child(3){min-width:100px}header button{font-size:22px;border:0}
+.academic-term{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:20px}
+.academic-table{overflow-x:auto;margin-top:12px;border:1px solid var(--md-sys-color-outline-variant);border-radius:16px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--md-sys-color-outline-variant)}
+th{white-space:nowrap;background:var(--md-sys-color-surface-container-low);color:var(--md-sys-color-on-surface-variant);font-weight:600}
+tr:last-child td{border-bottom:0}
+td:nth-child(2){min-width:90px}
+td:nth-child(3){min-width:100px}
+header button{width:38px;height:38px;padding:0;font-size:20px;border:0;background:transparent;color:var(--md-sys-color-on-surface-variant);display:grid;place-items:center}
+header button:hover:not(:disabled){background:var(--md-sys-state-hover-on-surface);color:var(--md-sys-color-on-surface);box-shadow:none}
 </style>

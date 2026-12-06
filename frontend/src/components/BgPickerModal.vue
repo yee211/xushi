@@ -10,7 +10,7 @@ const emit = defineEmits(['close', 'apply']);
 
 // 极简温润背景预设（与整体纯净极简风完美契合）
 const PRESETS = [
-  { id: 'default', label: '极简纯白', hex: '#FFFFFF' },
+  { id: 'default', label: '默认浅灰', hex: '#F8FAFD' },
   { id: 'cream',   label: '温润米白', hex: '#FAF8F5' },
   { id: 'stone',   label: '中性暖灰', hex: '#F4F3F0' },
   { id: 'paper',   label: '轻古书页', hex: '#F9F6F0' },
@@ -68,7 +68,7 @@ function selectPreset(id, hex) {
 <style scoped>
 .bg-picker-backdrop {
   z-index: 80 !important;
-  background: rgba(15, 23, 42, 0.38) !important;
+  background: var(--md-sys-color-scrim) !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -78,13 +78,13 @@ function selectPreset(id, hex) {
 .bg-picker-modal {
   width: min(420px, 92vw);
   max-height: min(80vh, 560px);
-  background: #FFFFFF !important;
-  border-radius: 24px;
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  box-shadow: 0 20px 48px -8px rgba(15, 23, 42, 0.18);
+  background: var(--md-sys-color-surface-container-lowest) !important;
+  border-radius: 28px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: var(--md-sys-elevation-3);
   display: flex;
   flex-direction: column;
-  padding: 20px;
+  padding: 24px;
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -98,38 +98,38 @@ function selectPreset(id, hex) {
 }
 
 .bg-picker-title {
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: var(--minimal-text-primary, #111827);
+  font-size: 1.15rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
   margin: 0;
   letter-spacing: -0.01em;
 }
 
 .bg-picker-sub {
-  font-size: 0.78rem;
-  color: var(--minimal-text-secondary, #8A8F99);
-  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: var(--md-sys-color-on-surface-variant);
+  margin: 4px 0 0;
 }
 
 .bg-close-btn {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   border: none;
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-secondary, #8A8F99);
-  font-size: 1.15rem;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 1.2rem;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease;
   flex-shrink: 0;
 }
 
 .bg-close-btn:hover {
-  background: #E5E7EB;
-  color: var(--minimal-text-primary, #111827);
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
 }
 
 /* 预设色块网格：5 列布局 */
@@ -177,51 +177,51 @@ function selectPreset(id, hex) {
 }
 
 .bg-preset-card.is-selected .bg-swatch {
-  border-color: #0f172a;
-  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.15);
+  border-color: var(--md-sys-color-primary);
+  box-shadow: 0 0 0 3px var(--md-sys-color-primary-container);
 }
 
 .swatch-check {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--md-sys-color-primary);
 }
 
 .bg-preset-name {
   font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--minimal-text-secondary, #8A8F99);
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
   text-align: center;
   white-space: nowrap;
 }
 
 .bg-preset-card.is-selected .bg-preset-name {
-  color: var(--minimal-text-primary, #111827);
-  font-weight: 700;
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
 }
 
 /* 底部操作 */
 .bg-picker-actions {
   margin-top: 8px;
   padding-top: 12px;
-  border-top: 1px solid var(--minimal-border, #E5E7EB);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
   flex-shrink: 0;
 }
 
 .bg-cancel-btn {
   width: 100%;
   padding: 10px;
-  border-radius: var(--minimal-radius-pill, 9999px);
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-primary, #111827);
+  border-radius: 9999px;
+  border: 0;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: box-shadow 0.15s ease;
 }
 
 .bg-cancel-btn:hover {
-  background: #E5E7EB;
+  box-shadow: var(--md-sys-elevation-1);
 }
 </style>

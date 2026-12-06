@@ -78,14 +78,14 @@ function readThemePrefs() {
   return {
     nightMode: read('night_mode') === true,
     backgroundPath: read('schedule_background') || '',
-    uiStyle: rawStyle === 'material' ? 'material' : 'glass',
-    materialColor: MATERIAL_NAV_COLORS[rawColor] ? rawColor : 'blue',
+    uiStyle: rawStyle === 'glass' || rawStyle === 'material' ? rawStyle : 'material',
+    materialColor: MATERIAL_NAV_COLORS[rawColor] ? rawColor : 'pink',
   }
 }
 function themeSummaryLabel(uiStyle, materialColor, nightMode) {
   const mode = nightMode ? '夜间' : '日间'
   if (uiStyle === 'material') {
-    const found = MATERIAL_COLOR_OPTIONS.find(item => item.id === materialColor) || MATERIAL_COLOR_OPTIONS[0]
+    const found = MATERIAL_COLOR_OPTIONS.find(item => item.id === materialColor) || MATERIAL_COLOR_OPTIONS.find(item => item.id === 'pink') || MATERIAL_COLOR_OPTIONS[0]
     return `Material 3 · ${found.name} · ${mode}`
   }
   return `液态玻璃 · ${mode}`
@@ -956,7 +956,7 @@ Page({
     if (start && touch && start.locked !== 'v') {
       const dx = touch.clientX - start.x
       const dy = touch.clientY - start.y
-      if (Math.abs(dx) >= 48 && Math.abs(dx) >= Math.abs(dy) * 1.4 && Date.now() - start.t <= 600) {
+      if (Math.abs(dx) >= 48 && Math.abs(dx) >= Math.abs(dy) * 1.4 && (Date.now() - start.t <= 600 || (start.locked === 'h' && Math.abs(dx) >= 64))) {
         this.shiftDailyDay(dx < 0 ? 1 : -1)
         return
       }
@@ -994,8 +994,8 @@ Page({
     semesterOpen: false, semesterForm: {}, semesterWeeks: 20, semesterSaving: false,
     semesterStatusText: '', semesterStatusClass: 'unset', semesterChanged: false, calculatedNotice: '',
     nightMode: false, privacyOpen: false,
-    uiStyle: 'glass', materialColor: 'blue', themeOpen: false,
-    materialColors: MATERIAL_COLOR_OPTIONS, themeSummary: '液态玻璃 · 日间',
+    uiStyle: 'material', materialColor: 'pink', themeOpen: false,
+    materialColors: MATERIAL_COLOR_OPTIONS, themeSummary: 'Material 3 · 樱花粉 · 日间',
     confirmModal: { visible: false, title: '', content: '', confirmText: '确定', cancelText: '取消', danger: false },
     boundStudent: null,
     schoolSyncing: false, schoolSyncState: 'unbound', schoolSyncText: '',
@@ -1337,7 +1337,7 @@ Page({
   },
   selectMaterialColor(event) {
     const raw = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.color
-    const materialColor = MATERIAL_NAV_COLORS[raw] ? raw : 'blue'
+    const materialColor = MATERIAL_NAV_COLORS[raw] ? raw : 'pink'
     const uiStyle = 'material'
     if (wx.setStorageSync) {
       wx.setStorageSync('material_color', materialColor)
@@ -1407,7 +1407,7 @@ Page({
       : {
           frontColor: nightMode ? '#ffffff' : '#000000',
           backgroundColor: uiStyle === 'material'
-            ? ((MATERIAL_NAV_COLORS[materialColor] || MATERIAL_NAV_COLORS.blue)[nightMode ? 'dark' : 'light'])
+            ? ((MATERIAL_NAV_COLORS[materialColor] || MATERIAL_NAV_COLORS.pink)[nightMode ? 'dark' : 'light'])
             : (nightMode ? '#0b1220' : '#f3f6fb'),
         }
     wx.setNavigationBarColor({
@@ -1557,6 +1557,9 @@ Page({
     if (!touch) return
     this._swipe = { x: touch.clientX, y: touch.clientY, t: Date.now() }
   },
+  onSwipeCancel() {
+    this._swipe = null
+  },
   onSwipeEnd(event) {
     const start = this._swipe
     this._swipe = null
@@ -1565,8 +1568,8 @@ Page({
     if (!touch) return
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
-    // 横向位移需大于 60px、明显大于纵向位移、且时长在 600ms 内，避免误触纵向滚动
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - start.t > 600) return
+    // 横向位移需大于 48px、明显大于纵向位移、且时长在 800ms 内，避免误触纵向滚动
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.3 || Date.now() - start.t > 800) return
     const target = dx < 0 ? this.data.week + 1 : this.data.week - 1
     if (target < 1 || target > this.data.weekCount) return
     this.applyWeek(target)

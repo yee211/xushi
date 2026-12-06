@@ -215,10 +215,10 @@ function slotTimeDesc(slot) {
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-radius: 22px;
-  background: #FFFFFF !important;
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  box-shadow: 0 20px 48px -10px rgba(15, 23, 42, 0.16);
+  border-radius: 28px;
+  background: var(--md-sys-color-surface-container-lowest) !important;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  box-shadow: var(--md-sys-elevation-3);
   box-sizing: border-box;
 }
 
@@ -227,51 +227,54 @@ function slotTimeDesc(slot) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px 10px;
-  border-bottom: 1px solid var(--minimal-border, #E5E7EB);
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
   flex-shrink: 0;
 }
 
 .back-btn {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   border: none;
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-primary, #111827);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color 0.15s;
 }
 
-.back-btn:hover { background: #E5E7EB; }
+.back-btn:hover {
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
+}
 
 .cc-title {
-  font-size: 0.96rem;
-  font-weight: 700;
-  color: var(--minimal-text-primary, #111827);
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
   margin: 0;
   flex: 1;
   text-align: center;
 }
 
 .import-btn {
-  padding: 3px 11px;
+  padding: 5px 12px;
   border-radius: 9999px;
-  border: 1px solid var(--minimal-border, #E5E7EB);
+  border: 1px solid var(--md-sys-color-outline-variant);
   background: transparent;
-  color: var(--minimal-text-secondary, #8A8F99);
+  color: var(--md-sys-color-primary);
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s;
 }
 
 .import-btn:hover {
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-primary, #111827);
+  background: var(--md-sys-state-hover-primary);
+  border-color: var(--md-sys-color-primary);
 }
 
 /* ── 统计行 ── */
@@ -316,25 +319,25 @@ function slotTimeDesc(slot) {
 .cc-search-input {
   width: 100%;
   box-sizing: border-box;
-  padding: 7px 32px 7px 38px;
-  border-radius: 9999px;
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-primary, #111827);
-  font-size: 0.82rem;
+  padding: 8px 32px 8px 38px !important;
+  border-radius: 9999px !important;
+  border: 1px solid transparent !important;
+  background: var(--md-sys-color-surface-container-low) !important;
+  color: var(--md-sys-color-on-surface) !important;
+  font-size: 0.84rem !important;
   line-height: normal;
   outline: none;
   transition: all 0.2s;
 }
 
 .cc-search-input::placeholder {
-  color: var(--minimal-text-secondary, #9ca3af);
+  color: var(--md-sys-color-on-surface-variant);
   line-height: normal;
 }
 
 .cc-search-input:focus {
-  background: #fff;
-  border-color: #0f172a;
+  background: var(--md-sys-color-surface-container-lowest) !important;
+  border-color: var(--md-sys-color-primary) !important;
 }
 
 .cc-clear-btn {
@@ -372,10 +375,10 @@ function slotTimeDesc(slot) {
 
 /* ── 课程磁贴（严格适配前端整体课程配色与边框样式）── */
 .course-tile {
-  background: color-mix(in srgb, var(--course) 14%, #FFFFFF 86%);
-  border: 1px solid color-mix(in srgb, var(--course) 25%, rgba(0, 0, 0, 0.06));
+  background: color-mix(in srgb, var(--course) 14%, var(--md-sys-color-surface-container-lowest) 86%);
+  border: 1px solid color-mix(in srgb, var(--course) 24%, var(--md-sys-color-outline-variant));
   border-left: 4px solid var(--course);
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 12px 10px 10px;
   cursor: pointer;
   display: flex;
@@ -385,25 +388,24 @@ function slotTimeDesc(slot) {
   gap: 4px;
   min-height: 64px;
   text-align: left;
-  transition: all 0.16s ease;
+  transition: box-shadow 0.16s ease, transform 0.16s ease;
   box-sizing: border-box;
 }
 
 .course-tile:hover {
-  transform: translateY(-1.5px);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--course) 18%, rgba(0, 0, 0, 0.05));
+  box-shadow: var(--md-sys-elevation-1);
 }
 
-.course-tile:active { transform: scale(0.97); }
+.course-tile:active { transform: scale(0.98); }
 
 .course-tile.is-active {
-  box-shadow: 0 0 0 2px var(--course), 0 4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 0 0 2px var(--course);
 }
 
 .tile-name {
   font-size: 0.82rem;
-  font-weight: 700;
-  color: #111827;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   line-height: 1.35;
   word-break: break-word;
   display: -webkit-box;
@@ -413,20 +415,20 @@ function slotTimeDesc(slot) {
 }
 
 .tile-slots {
-  font-size: 0.66rem;
-  color: color-mix(in srgb, var(--course) 75%, #475569 25%);
-  font-weight: 600;
+  font-size: 0.68rem;
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: 500;
 }
 
 /* ── 展开详情面板 ── */
 .course-detail-panel {
   margin-top: 10px;
   border-radius: 16px;
-  background: #FFFFFF;
-  border: 1px solid var(--minimal-border, #E5E7EB);
+  background: var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-left: 4px solid var(--course);
   overflow: hidden;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--md-sys-elevation-1);
 }
 
 .detail-panel-head {
@@ -434,15 +436,15 @@ function slotTimeDesc(slot) {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  background: color-mix(in srgb, var(--course) 10%, #FFFFFF 90%);
-  border-bottom: 1px solid var(--minimal-border, #E5E7EB);
+  background: color-mix(in srgb, var(--course) 10%, var(--md-sys-color-surface-container-low) 90%);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
   gap: 8px;
 }
 
 .detail-course-name {
   font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--minimal-text-primary, #111827);
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
   margin: 0;
   line-height: 1.35;
 }
@@ -455,33 +457,33 @@ function slotTimeDesc(slot) {
 }
 
 .detail-action-btn {
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 9999px;
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  background: #FFFFFF;
-  color: var(--minimal-text-primary, #111827);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
   font-size: 0.72rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s;
 }
 
-.detail-action-btn:hover { background: #F3F4F6; }
+.detail-action-btn:hover { background: var(--md-sys-state-hover-on-surface); }
 
 .detail-action-preview {
-  background: var(--course);
-  color: #FFFFFF;
-  border-color: var(--course);
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  border-color: transparent;
 }
 
-.detail-action-preview:hover { opacity: 0.9; }
+.detail-action-preview:hover { opacity: 0.92; }
 
 /* 时段列表 */
 .detail-slots-list { padding: 0; }
 
 .detail-slot-item {
   padding: 9px 12px;
-  border-bottom: 1px solid var(--minimal-border, #E5E7EB);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .detail-slot-item:last-child { border-bottom: none; }
@@ -495,25 +497,25 @@ function slotTimeDesc(slot) {
 .slot-week-badge {
   font-size: 0.65rem;
   font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 9999px;
+  padding: 2px 7px;
+  border-radius: 8px;
   flex-shrink: 0;
 }
 
 .badge-active {
-  background: rgba(16, 185, 129, 0.12);
-  color: #059669;
+  background: var(--md-sys-color-tertiary-container);
+  color: var(--md-sys-color-on-tertiary-container);
 }
 
 .badge-muted {
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-secondary, #8A8F99);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .slot-time-text {
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--minimal-text-primary, #111827);
+  color: var(--md-sys-color-on-surface);
   flex: 1;
   min-width: 0;
   white-space: nowrap;
@@ -525,18 +527,17 @@ function slotTimeDesc(slot) {
 .slot-adjust-btn {
   padding: 2px 8px;
   border-radius: 9999px;
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  background: #FFFFFF;
-  color: var(--minimal-text-secondary, #8A8F99);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-primary);
   font-size: 0.7rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .slot-adjust-btn:hover {
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-primary, #111827);
+  background: var(--md-sys-state-hover-primary);
 }
 
 .slot-meta-row {
@@ -548,29 +549,29 @@ function slotTimeDesc(slot) {
 
 .slot-meta-chip {
   font-size: 0.68rem;
-  color: var(--minimal-text-secondary, #8A8F99);
-  background: var(--minimal-bg-surface, #F3F4F6);
-  padding: 1px 6px;
-  border-radius: 9999px;
+  color: var(--md-sys-color-on-surface-variant);
+  background: var(--md-sys-color-surface-container-low);
+  padding: 2px 7px;
+  border-radius: 8px;
 }
 
 /* 收起按钮 */
 .detail-close-btn {
   width: 100%;
-  padding: 8px;
+  padding: 9px;
   border: none;
-  border-top: 1px solid var(--minimal-border, #E5E7EB);
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-secondary, #8A8F99);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color 0.15s;
 }
 
 .detail-close-btn:hover {
-  background: #E5E7EB;
-  color: var(--minimal-text-primary, #111827);
+  background: var(--md-sys-state-hover-on-surface);
+  color: var(--md-sys-color-on-surface);
 }
 
 /* ── 展开动画 ── */
@@ -622,24 +623,24 @@ function slotTimeDesc(slot) {
 .cc-empty-actions { display: flex; gap: 8px; margin-top: 4px; }
 
 .btn-dark {
-  padding: 7px 16px;
+  padding: 8px 18px;
   border-radius: 9999px;
-  background: #0f172a;
-  color: #fff;
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
   border: none;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.82rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .btn-ghost {
-  padding: 7px 16px;
+  padding: 8px 18px;
   border-radius: 9999px;
-  background: var(--minimal-bg-surface, #F3F4F6);
-  color: var(--minimal-text-primary, #111827);
-  border: 1px solid var(--minimal-border, #E5E7EB);
-  font-size: 0.8rem;
-  font-weight: 600;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  border: 1px solid var(--md-sys-color-outline);
+  font-size: 0.82rem;
+  font-weight: 500;
   cursor: pointer;
 }
 </style>

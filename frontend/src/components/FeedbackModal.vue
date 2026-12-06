@@ -87,14 +87,11 @@ function onSubmit() {
 }
 .feedback-field span {
   font-size: 0.84rem;
-  font-weight: 600;
-  color: #334155;
-}
-html[data-bg="night"] .feedback-field span {
-  color: #cbd5e1;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
 }
 .required {
-  color: #e11d48;
+  color: var(--md-sys-color-error);
 }
 .feedback-field textarea,
 .feedback-field input {

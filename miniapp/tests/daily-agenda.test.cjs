@@ -353,3 +353,38 @@ test('switching to daily and tapping today recenter the date strip via wx.nextTi
   ticks.shift()()
   assert.equal(page.data.dailyScrollIntoView, expectedTarget)
 })
+
+test('date strip scroll-view avoids nested enhanced mode and slow horizontal drags still switch dates and weeks', () => {
+  const wxml = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
+
+  const stripTagMatch = wxml.match(/<scroll-view class="daily-calendar-scroll"[^>]*>/)
+  assert.ok(stripTagMatch)
+  assert.match(stripTagMatch[0], /\bscroll-x\b/)
+  assert.doesNotMatch(stripTagMatch[0], /\benhanced\b/)
+  assert.match(wxml, /<view class="timetable"[^>]*bindtouchcancel="onSwipeCancel"/)
+
+  assert.match(wxss, /\.daily-calendar-scroll::-webkit-scrollbar\s*\{[^}]*display:none/)
+  assert.match(wxss, /\.daily-strip-track\s*\{[^}]*display:inline-block/)
+  assert.match(wxss, /\.daily-day\s*\{[^}]*display:inline-flex/)
+
+  const { page } = harness()
+  page.setData({ schedule: schedule([course()]), dailyDate: '2026-12-03' })
+  page.refreshDaily()
+  page.onDailySwipeStart({ touches: [{ clientX: 220, clientY: 120 }] })
+  page.onDailySwipeMove({ touches: [{ clientX: 140, clientY: 124 }] })
+  page._dailySwipe.t = Date.now() - 750
+  page.onDailySwipeEnd({ changedTouches: [{ clientX: 130, clientY: 125 }] })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+
+  page.applySchedules([schedule([course()])])
+  page.applyWeek(5)
+  page.onSwipeStart({ touches: [{ clientX: 220, clientY: 160 }] })
+  page.onSwipeEnd({ changedTouches: [{ clientX: 150, clientY: 170 }] })
+  assert.equal(page.data.week, 6)
+
+  page.onSwipeStart({ touches: [{ clientX: 150, clientY: 160 }] })
+  page.onSwipeCancel()
+  page.onSwipeEnd({ changedTouches: [{ clientX: 240, clientY: 160 }] })
+  assert.equal(page.data.week, 6)
+})

@@ -84,13 +84,13 @@ function loadPage(relPath, { initialStorage = {}, appInstance = null, extraGloba
   return { page, storage, navCalls, sandbox }
 }
 
-test('app.js getThemeState sanitizes invalid values and defaults to glass + blue', () => {
+test('app.js getThemeState sanitizes invalid values and defaults to material + pink', () => {
   const { app, storage } = loadAppContext({ ui_style: 'unknown', material_color: 'neon', night_mode: false })
   assert.deepEqual({ ...app.getThemeState() }, {
     nightMode: false,
     backgroundPath: '',
-    uiStyle: 'glass',
-    materialColor: 'blue',
+    uiStyle: 'material',
+    materialColor: 'pink',
   })
 
   storage.ui_style = 'material'
@@ -107,6 +107,7 @@ test('app.js getThemeState sanitizes invalid values and defaults to glass + blue
 
 test('app.js getNavBarConfig returns exact palette colors for glass and all 4 Material themes', () => {
   const { app } = loadAppContext()
+  assert.deepEqual({ ...app.getNavBarConfig() }, { frontColor: '#000000', backgroundColor: '#FFF8F8' })
   assert.deepEqual({ ...app.getNavBarConfig({ nightMode: false, uiStyle: 'glass' }) }, { frontColor: '#000000', backgroundColor: '#f3f6fb' })
   assert.deepEqual({ ...app.getNavBarConfig({ nightMode: true, uiStyle: 'glass' }) }, { frontColor: '#ffffff', backgroundColor: '#0b1220' })
 
@@ -135,15 +136,26 @@ test('index appearance sheet switches uiStyle, materialColor, nightMode, and bac
   page.fetchBoundStudent = async () => {}
   // Rebind storage mock on global sandbox used by page
   page.onLoad()
-  assert.equal(page.data.uiStyle, 'glass')
-  assert.equal(page.data.materialColor, 'blue')
+  assert.equal(page.data.uiStyle, 'material')
+  assert.equal(page.data.materialColor, 'pink')
+  assert.equal(page.data.themeSummary, 'Material 3 · 樱花粉 · 日间')
   assert.equal(page.data.themeOpen, false)
 
   page.openThemeSheet()
   assert.equal(page.data.themeOpen, true)
 
+  page.selectUiStyle({ currentTarget: { dataset: { style: 'glass' } } })
+  assert.equal(page.data.uiStyle, 'glass')
+  assert.equal(page.data.themeSummary, '液态玻璃 · 日间')
+  assert.equal(navCalls[navCalls.length - 1].backgroundColor, '#f3f6fb')
+
   page.selectUiStyle({ currentTarget: { dataset: { style: 'material' } } })
   assert.equal(page.data.uiStyle, 'material')
+  assert.equal(page.data.themeSummary, 'Material 3 · 樱花粉 · 日间')
+  assert.equal(navCalls[navCalls.length - 1].backgroundColor, '#FFF8F8')
+
+  page.selectMaterialColor({ currentTarget: { dataset: { color: 'blue' } } })
+  assert.equal(page.data.materialColor, 'blue')
   assert.equal(page.data.themeSummary, 'Material 3 · 谷歌蓝 · 日间')
   assert.equal(navCalls[navCalls.length - 1].backgroundColor, '#F8FAFD')
 
