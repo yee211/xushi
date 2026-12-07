@@ -508,6 +508,11 @@ function dailyAgenda(schedule, value, now = new Date()) {
     dailyEmptyTitle: term.week ? (isToday ? '今天没有课程' : '当天没有课程') : term.label,
     dailyEmptyDescription: term.week ? '留一点时间给自己，好好安排这一天。' : (term.label === '学期待设置' ? '请先在课表管理中设置学期日期。' : '可以选择学期内的日期查看课程安排。') }
 }
+function dailyStripSignature(days) {
+  return Array.isArray(days)
+    ? days.map(d => `${d.key}:${d.selected ? 1 : 0}:${d.isToday ? 1 : 0}:${d.hasCourses ? 1 : 0}:${d.monthLabel || ''}`).join('|')
+    : ''
+}
 
 const SCHOOL_TERM_PATTERN = /^\d{4}-\d{4}-[12]$/
 function relativeSyncTime(value, now = new Date()) {
@@ -531,6 +536,19 @@ function schoolSyncView({ bound, lastSyncedAt, syncing, phaseText, failed }, now
   const rel = relativeSyncTime(lastSyncedAt, now)
   if (rel) return { schoolSyncing: false, schoolSyncState: 'ok', schoolSyncText: '已同步 · ' + rel }
   return { schoolSyncing: false, schoolSyncState: 'idle', schoolSyncText: '尚未同步学校课表' }
+}
+function otherStudentOf(person) {
+  return (person && person.snapshot && person.snapshot.student) || {}
+}
+function otherDisplayName(person) {
+  const student = otherStudentOf(person)
+  const name = student.name || '同学'
+  return (person && person.remark ? person.remark + ' · ' : '') + name + (student.class_name ? ' · ' + student.class_name : '')
+}
+function otherPickerLabel(person) {
+  const student = otherStudentOf(person)
+  const name = student.name || '同学'
+  return (person && person.remark ? `${person.remark}（${name}）` : name) + (student.class_name ? ` · ${student.class_name}` : '')
 }
 
 Page({
@@ -568,42 +586,39 @@ Page({
   },
   openOtherFromMine() { this.openOtherSearch() },
   async onTermPickerTap() {
-    if (this.otherBusy) return
-    if (this.data.scheduleScope === 'mine') {
-      const schedules = (this.data.schedules || []).filter(item => item.variant_type !== 'adjusted')
-      const otherPeople = this.data.otherPeople || []
-      if (schedules.length <= 1 && !otherPeople.length) return
-      const currentId = this.data.schedule && this.data.schedule.id
-      const items = []
-      const actions = []
-      if (schedules.length > 1) {
-        schedules.forEach(s => {
-          items.push({ text: `${s.id === currentId ? '✓ ' : '📅 '}${s.term || s.name}` })
-          actions.push({ type: 'schedule', schedule: s })
-        })
-      }
-      otherPeople.forEach(p => {
-        const label = (p.remark ? `${p.remark}（${p.snapshot.student.name}）` : p.snapshot.student.name)
-          + (p.snapshot.student.class_name ? ` · ${p.snapshot.student.class_name}` : '')
-        items.push({ text: `👤 ${label}` })
-        actions.push({ type: 'person', person: p })
-      })
-      const { tapIndex } = await this.actionSheet(items)
-      if (tapIndex < 0 || tapIndex >= actions.length) return
-      const chosen = actions[tapIndex]
-      if (chosen.type === 'schedule') {
-        if (chosen.schedule.id !== currentId) {
-          this.applySchedules(schedules, chosen.schedule.id)
-        }
-      } else if (chosen.type === 'person') {
-        this.previewOther = chosen.person
-        await this.switchScheduleScope('others')
-      }
-      return
-    }
-    if (this._openingTermPicker) return
+    if (this.otherBusy || this._openingTermPicker) return
     this._openingTermPicker = true
     try {
+      if (this.data.scheduleScope === 'mine') {
+        const schedules = (this.data.schedules || []).filter(item => item.variant_type !== 'adjusted')
+        const otherPeople = this.data.otherPeople || []
+        if (schedules.length <= 1 && !otherPeople.length) return
+        const currentId = this.data.schedule && this.data.schedule.id
+        const items = []
+        const actions = []
+        if (schedules.length > 1) {
+          schedules.forEach(s => {
+            items.push({ text: `${s.id === currentId ? '✓ ' : '📅 '}${s.term || s.name}` })
+            actions.push({ type: 'schedule', schedule: s })
+          })
+        }
+        otherPeople.forEach(p => {
+          items.push({ text: `👤 ${otherPickerLabel(p)}` })
+          actions.push({ type: 'person', person: p })
+        })
+        const { tapIndex } = await this.actionSheet(items)
+        if (tapIndex < 0 || tapIndex >= actions.length) return
+        const chosen = actions[tapIndex]
+        if (chosen.type === 'schedule') {
+          if (chosen.schedule.id !== currentId) {
+            this.applySchedules(schedules, chosen.schedule.id)
+          }
+        } else if (chosen.type === 'person') {
+          this.previewOther = chosen.person
+          await this.switchScheduleScope('others')
+        }
+        return
+      }
       let people = this.data.otherPeople || []
       if (!people.length) {
         try {
@@ -612,7 +627,7 @@ Page({
           if (res && Array.isArray(res.people)) {
             this.otherSession = wx.getStorageSync('session_token')
             this.cacheOtherPeople(res.people)
-            people = res.people.map(p => ({ ...p, displayName: (p.remark ? p.remark + ' · ' : '') + p.snapshot.student.name + ' · ' + (p.snapshot.student.class_name || '') }))
+            people = res.people.map(p => ({ ...p, displayName: otherDisplayName(p) }))
             this.setData({ otherPeople: people })
           }
         } catch (e) {}
@@ -620,8 +635,7 @@ Page({
       const items = [{ text: '📅 返回我的课表' }]
       people.forEach(p => {
         const isCurrent = this.data.otherPerson && this.data.otherPerson.student_id === p.student_id
-        const label = (p.remark ? `${p.remark}（${p.snapshot.student.name}）` : p.snapshot.student.name) + (p.snapshot.student.class_name ? ` · ${p.snapshot.student.class_name}` : '')
-        items.push({ text: `${isCurrent ? '✓ ' : '👤 '}${label}` })
+        items.push({ text: `${isCurrent ? '✓ ' : '👤 '}${otherPickerLabel(p)}` })
       })
       items.push({ text: '＋ 添加同学' })
       const { tapIndex } = await this.actionSheet(items)
@@ -653,7 +667,7 @@ Page({
       this.otherSession = wx.getStorageSync('session_token')
       this.cacheOtherPeople(result.people || [])
       this.setData({ cacheNotice: '' })
-      this.setData({ otherPeople: (result.people || []).map(p => ({ ...p, displayName: (p.remark ? p.remark + ' · ' : '') + p.snapshot.student.name + ' · ' + (p.snapshot.student.class_name || '') })), loading: false })
+      this.setData({ otherPeople: (result.people || []).map(p => ({ ...p, displayName: otherDisplayName(p) })), loading: false })
       const current = this.data.otherPerson
       const person = this.previewOther || (result.people || []).find(p => current && p.student_id === current.student_id) || result.people[0]
       this.previewOther = null
@@ -663,7 +677,7 @@ Page({
       const cache = wx.getStorageSync('other_schedules_cache')
       if (cache && cache.session === wx.getStorageSync('session_token') && ![401, 403].includes(e.statusCode)) {
         const people = cache.people || []
-        this.setData({ otherPeople: people.map(p => ({ ...p, displayName: (p.remark ? p.remark + ' · ' : '') + p.snapshot.student.name + ' · ' + (p.snapshot.student.class_name || '') })), cacheNotice: '离线课表 · 显示上次保存的同学课表' })
+        this.setData({ otherPeople: people.map(p => ({ ...p, displayName: otherDisplayName(p) })), cacheNotice: '离线课表 · 显示上次保存的同学课表' })
         const current = this.data.otherPerson
         this.showOtherPerson(this.previewOther || people.find(p => current && p.student_id === current.student_id) || people[0] || null)
         this.previewOther = null
@@ -672,7 +686,8 @@ Page({
   },
   showOtherPerson(person) {
     const snapshot = person && person.snapshot
-    const schedule = snapshot ? { ...snapshot, id: 'other:' + person.student_id, name: snapshot.student.name + '的课表', term: person.term,
+    const student = otherStudentOf(person)
+    const schedule = snapshot ? { ...snapshot, id: 'other:' + person.student_id, name: (student.name || '同学') + '的课表', term: person.term,
       courses: (snapshot.courses || []).map((c, i) => ({ ...c, id: 'other-course:' + i })) } : null
     this.setData({
       otherPerson: person,
@@ -810,7 +825,7 @@ Page({
       }
       if (this.closed || this.data.otherPerson !== person || this.data.scheduleScope !== 'others' || wx.getStorageSync('session_token') !== session) return
       if (!this.closed && this.data.scheduleScope === 'others' && this.data.otherPerson === person) {
-        const nextPeople = this.data.otherPeople.map(p => p.student_id === updated.student_id ? { ...updated, displayName: (updated.remark ? updated.remark + ' · ' : '') + updated.snapshot.student.name + ' · ' + (updated.snapshot.student.class_name || '') } : p)
+        const nextPeople = this.data.otherPeople.map(p => p.student_id === updated.student_id ? { ...updated, displayName: otherDisplayName(updated) } : p)
         this.setData({ otherPeople: nextPeople })
         this.cacheOtherPeople(nextPeople)
         this.showOtherPerson(updated)
@@ -837,8 +852,9 @@ Page({
     if (tab === 'daily') {
       this.refreshDaily()
       this.startDailyClock()
-      if (this.data.dailyScrollIntoView && typeof wx.nextTick === 'function') {
-        this.recenterDailyStrip(this.data.dailyScrollIntoView)
+      const target = this.data.dailyScrollIntoView || this._dailyScrollTarget
+      if (target && typeof wx.nextTick === 'function') {
+        this.recenterDailyStrip(target, false)
       }
     } else {
       this.stopDailyClock()
@@ -851,55 +867,105 @@ Page({
       title: tab === 'mine' ? '个人中心' : (tab === 'daily' ? '日程' : '序时课表')
     })
   },
-  refreshDaily(now = new Date()) {
+  clearDailyScrollTimer() {
+    if (this._dailyScrollClearTimer && typeof clearTimeout === 'function') {
+      clearTimeout(this._dailyScrollClearTimer)
+    }
+    this._dailyScrollClearTimer = null
+  },
+  scheduleDailyScrollClear(targetId, date) {
+    this.clearDailyScrollTimer()
+    if (!targetId || typeof setTimeout !== 'function') return
+    this._dailyScrollClearTimer = setTimeout(() => {
+      this._dailyScrollClearTimer = null
+      if (!this.closed && this.data.dailyScrollIntoView === targetId) {
+        this._dailyScrollClearedFor = date
+        this.setData({ dailyScrollIntoView: '' })
+      }
+    }, 450)
+  },
+  onDailyStripTouchStart() {
+    this.clearDailyScrollTimer()
+    if (this.data.dailyScrollIntoView) {
+      this._dailyScrollClearedFor = this.data.dailyDate
+      this.setData({ dailyScrollIntoView: '' })
+    }
+  },
+  refreshDaily(now = new Date(), options = null) {
     const today = isoDate(now)
-    const selected = this.data.dailyDate
-    const date = !selected || (this._dailyToday && selected === this._dailyToday) ? today : selected
+    const targetDate = options && options.targetDate
+    const selected = targetDate || this.data.dailyDate
+    const date = targetDate || (!selected || (this._dailyToday && selected === this._dailyToday) ? today : selected)
     this._dailyToday = today
     const agenda = dailyAgenda(this.data.schedule, date, now)
-    if (date === this._lastDailyScrollDate && this.data.dailyScrollIntoView) {
+    this._dailyScrollTarget = agenda.dailyScrollIntoView
+    const stripSig = dailyStripSignature(agenda.dailyStripDays)
+    if (stripSig === this._lastDailyStripSig && Array.isArray(this.data.dailyStripDays) && this.data.dailyStripDays.length === agenda.dailyStripDays.length) {
+      delete agenda.dailyStripDays
+    } else {
+      this._lastDailyStripSig = stripSig
+    }
+    if (date === this._lastDailyScrollDate && (this.data.dailyScrollIntoView || this._dailyScrollClearedFor === date)) {
       delete agenda.dailyScrollIntoView
     } else {
       this._lastDailyScrollDate = date
+      this._dailyScrollClearedFor = null
     }
-    this.setData(agenda)
+    const payload = options && options.extraUpdates ? Object.assign({}, agenda, options.extraUpdates) : agenda
+    if (options && typeof options.animated === 'boolean') {
+      payload.dailyStripAnimated = options.animated
+    }
+    this.setData(payload)
+    if (payload.dailyScrollIntoView) {
+      this.scheduleDailyScrollClear(payload.dailyScrollIntoView, date)
+    }
   },
   triggerDailySlide(direction) {
     this._dailyAnimFlip = !this._dailyAnimFlip
     const suffix = this._dailyAnimFlip ? 'a' : 'b'
     return direction > 0 ? `slide-in-right-${suffix}` : `slide-in-left-${suffix}`
   },
+  onDailySlideAnimEnd() {
+    if (this.data.dailySlideAnim) {
+      this.setData({ dailySlideAnim: '' })
+    }
+  },
   navigateDailyDate(nextDate) {
     if (!nextDate) return
     const prev = this.data.dailyDate
-    const updates = { dailyDate: nextDate, dailyBodyStyle: '' }
+    const extraUpdates = { dailyDate: nextDate, dailyBodyStyle: '' }
     if (prev && nextDate !== prev) {
-      updates.dailySlideAnim = this.triggerDailySlide(nextDate > prev ? 1 : -1)
+      extraUpdates.dailySlideAnim = this.triggerDailySlide(nextDate > prev ? 1 : -1)
     }
-    this.setData(updates)
-    this.refreshDaily()
+    this.refreshDaily(new Date(), { targetDate: nextDate, extraUpdates, animated: true })
   },
   selectDailyDate(event) {
     const value = event.detail && event.detail.value || event.currentTarget.dataset.date
     this.navigateDailyDate(value)
   },
-  recenterDailyStrip(targetId) {
+  recenterDailyStrip(targetId, animated = true) {
     if (!targetId) return
+    this.clearDailyScrollTimer()
+    this._dailyScrollTarget = targetId
+    this._dailyScrollClearedFor = null
     if (typeof wx.nextTick === 'function') {
-      this.setData({ dailyScrollIntoView: '' })
+      this.setData({ dailyScrollIntoView: '', dailyStripAnimated: animated })
       wx.nextTick(() => {
         if (!this.closed && this.data.currentTab === 'daily') {
           this.setData({ dailyScrollIntoView: targetId })
+          this.scheduleDailyScrollClear(targetId, this.data.dailyDate)
         }
       })
     } else {
-      this.setData({ dailyScrollIntoView: targetId })
+      this.setData({ dailyScrollIntoView: targetId, dailyStripAnimated: animated })
+      this.scheduleDailyScrollClear(targetId, this.data.dailyDate)
     }
   },
   goDailyToday() {
     const today = isoDate(new Date())
-    if (this.data.dailyDate === today && this.data.dailyScrollIntoView) {
-      this.recenterDailyStrip(this.data.dailyScrollIntoView)
+    const target = this.data.dailyScrollIntoView || this._dailyScrollTarget
+    if (this.data.dailyDate === today && target) {
+      this.recenterDailyStrip(target, true)
       return
     }
     this.navigateDailyDate(today)
@@ -912,23 +978,39 @@ Page({
   shiftDailyWeek(offset) { this.shiftDailyDay(offset * 7) },
   previousDailyWeek() { this.shiftDailyWeek(-1) },
   nextDailyWeek() { this.shiftDailyWeek(1) },
+  onDailySwipeCommit(payload) {
+    const offset = Number(payload && payload.offset)
+    if (offset === 1 || offset === -1) this.shiftDailyDay(offset)
+  },
   onDailySwipeStart(event) {
+    if (this._dailySwipe) return
     const touch = event.touches && event.touches[0]
-    if (touch) this._dailySwipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), locked: null, offset: 0 }
+    if (!touch) return
+    this._dailySwipe = {
+      id: touch.identifier !== undefined ? touch.identifier : null,
+      x: touch.clientX, y: touch.clientY, t: Date.now(), locked: null, offset: 0,
+    }
+    if (this.data.dailyBodyStyle) this.setData({ dailyBodyStyle: '' })
   },
   onDailySwipeMove(event) {
     const start = this._dailySwipe
     if (!start || start.locked === 'v') return
-    const touch = event.touches && event.touches[0]
+    const touches = event.touches || []
+    const touch = start.id === null || start.id === undefined
+      ? touches[0]
+      : touches.find(item => item.identifier === start.id)
     if (!touch) return
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
+    const adx = Math.abs(dx)
+    const ady = Math.abs(dy)
     if (!start.locked) {
-      if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+      if (adx < 10 && ady < 10) return
+      if (ady > adx * 1.15) {
         start.locked = 'v'
         return
       }
-      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (adx > ady * 1.05) {
         start.locked = 'h'
       } else {
         return
@@ -951,17 +1033,26 @@ Page({
   },
   onDailySwipeEnd(event) {
     const start = this._dailySwipe
+    if (!start) return
+    const activeTouches = event.touches || []
+    if (start.id !== null && start.id !== undefined && activeTouches.some(item => item.identifier === start.id)) return
     this._dailySwipe = null
-    const touch = event.changedTouches && event.changedTouches[0]
-    if (start && touch && start.locked !== 'v') {
+    const changed = event.changedTouches || []
+    const touch = (start.id !== null && start.id !== undefined
+      ? changed.find(item => item.identifier === start.id)
+      : null) || changed[0]
+    if (touch && start.locked !== 'v') {
       const dx = touch.clientX - start.x
       const dy = touch.clientY - start.y
-      if (Math.abs(dx) >= 48 && Math.abs(dx) >= Math.abs(dy) * 1.4 && (Date.now() - start.t <= 600 || (start.locked === 'h' && Math.abs(dx) >= 64))) {
+      const adx = Math.abs(dx)
+      const ady = Math.abs(dy)
+      const dt = Date.now() - start.t
+      if ((start.locked === 'h' && adx >= 48) || (adx >= 48 && adx >= ady * 1.25 && dt <= 600)) {
         this.shiftDailyDay(dx < 0 ? 1 : -1)
         return
       }
     }
-    if (start && start.locked === 'h') {
+    if (start.locked === 'h' || (this.data.dailyBodyStyle && this.data.dailyBodyStyle.indexOf('translate3d(0,0,0)') === -1)) {
       this.setData({ dailyBodyStyle: 'transform:translate3d(0,0,0);opacity:1;transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease;' })
     }
   },
@@ -974,13 +1065,14 @@ Page({
   stopDailyClock() {
     if (this._dailyClock) clearInterval(this._dailyClock)
     this._dailyClock = null
+    this.clearDailyScrollTimer()
   },
   data: {
     scheduleScope: 'mine', otherPeople: [], otherPerson: null, otherBusy: false,
     otherSyncTask: null, otherSyncActive: false, otherSyncText: '',
     currentTab: 'home', // 'home' | 'daily' | 'mine'
     dailyDate: '', dailyIsToday: true, dailyDateTitle: '', dailyWeekday: '', dailyYear: '',
-    dailyTermLabel: '', dailyWeekDays: [], dailyStripDays: [], dailyScrollIntoView: '', dailyBodyStyle: '', dailySlideAnim: '', dailyCourses: [], dailyLive: null, dailySummary: '', dailyRemaining: '',
+    dailyTermLabel: '', dailyWeekDays: [], dailyStripDays: [], dailyScrollIntoView: '', dailyStripAnimated: true, dailyBodyStyle: '', dailySlideAnim: '', dailyCourses: [], dailyLive: null, dailySummary: '', dailyRemaining: '',
     dailyEmptyTitle: '', dailyEmptyDescription: '',
     refreshing: false,
     cacheNotice: '', loading: true, schedules: [], schedule: null,
@@ -1033,7 +1125,7 @@ Page({
     const currentSession = wx.getStorageSync('session_token')
     if (this._otherSyncSession && this._otherSyncSession !== currentSession) this.applyOtherSyncTask(null)
     if (cachedOthers && cachedOthers.session === currentSession && Array.isArray(cachedOthers.people)) {
-      this.setData({ otherPeople: cachedOthers.people.map(p => ({ ...p, displayName: (p.remark ? p.remark + ' · ' : '') + p.snapshot.student.name + ' · ' + (p.snapshot.student.class_name || '') })) })
+      this.setData({ otherPeople: cachedOthers.people.map(p => ({ ...p, displayName: otherDisplayName(p) })) })
     } else if (cachedOthers && cachedOthers.session !== currentSession) {
       this.setData({ otherPeople: [] })
     }
@@ -1382,6 +1474,16 @@ Page({
     this.stopDailyClock()
     this.stopOtherSyncPoll()
     this.stopImportTimer()
+    if (this._modalResolve) {
+      const resolve = this._modalResolve
+      this._modalResolve = null
+      resolve({ confirm: false, cancel: true })
+    }
+    if (this._actionSheetResolve) {
+      const resolve = this._actionSheetResolve
+      this._actionSheetResolve = null
+      resolve({ tapIndex: -1 })
+    }
     if (this._privacyResolve) this._privacyResolve({ event: 'disagree' })
     if (this._privacyHandler && wx.offNeedPrivacyAuthorization) wx.offNeedPrivacyAuthorization(this._privacyHandler)
     this._privacyResolve = null
@@ -1553,23 +1655,35 @@ Page({
   },
   // 课表区左右滑动切换周次；纵向滚动与长按拖拽不受影响
   onSwipeStart(event) {
+    if (this._swipe) return
     const touch = event.touches && event.touches[0]
     if (!touch) return
-    this._swipe = { x: touch.clientX, y: touch.clientY, t: Date.now() }
+    this._swipe = {
+      id: touch.identifier !== undefined ? touch.identifier : null,
+      x: touch.clientX, y: touch.clientY, t: Date.now(),
+    }
   },
   onSwipeCancel() {
     this._swipe = null
   },
   onSwipeEnd(event) {
     const start = this._swipe
+    if (!start) return
+    const activeTouches = event.touches || []
+    if (start.id !== null && start.id !== undefined && activeTouches.some(item => item.identifier === start.id)) return
     this._swipe = null
-    if (!start || this.data.weekOpen) return
-    const touch = event.changedTouches && event.changedTouches[0]
+    if (this.data.weekOpen) return
+    const changed = event.changedTouches || []
+    const touch = (start.id !== null && start.id !== undefined
+      ? changed.find(item => item.identifier === start.id)
+      : null) || changed[0]
     if (!touch) return
     const dx = touch.clientX - start.x
     const dy = touch.clientY - start.y
-    // 横向位移需大于 48px、明显大于纵向位移、且时长在 800ms 内，避免误触纵向滚动
-    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.3 || Date.now() - start.t > 800) return
+    const adx = Math.abs(dx)
+    const ady = Math.abs(dy)
+    // 横向位移需大于 48px、明显大于纵向位移，快速划动（<=800ms）或较大幅度横滑（>=64px）均切换周次
+    if (adx < 48 || adx < ady * 1.3 || (Date.now() - start.t > 800 && adx < 64)) return
     const target = dx < 0 ? this.data.week + 1 : this.data.week - 1
     if (target < 1 || target > this.data.weekCount) return
     this.applyWeek(target)
@@ -1629,21 +1743,21 @@ Page({
     this.updateSemesterStatus()
   },
   // 状态卡四态：未设置 / 未开学 / 进行中 / 历史学期，对齐源项目 SemesterModal
-  updateSemesterStatus() {
+  updateSemesterStatus(now = new Date()) {
     const form = this.data.semesterForm
     const weeks = this.data.semesterWeeks
     const start = localDate(form.start_date)
     let statusClass = 'unset', statusText = '尚未设置开学日期'
-    if (start) {
-      const end = new Date(start)
-      end.setDate(end.getDate() + weeks * 7 - 1)
-      const today = new Date(isoDate(new Date()))
-      if (today < new Date(isoDate(start))) { statusClass = 'future'; statusText = '未开学 · 将在开学后自动生效' }
-      else if (today > end) { statusClass = 'past'; statusText = '历史学期 · 已结束' }
+    if (start && Number.isFinite(start.getTime())) {
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + weeks * 7 - 1)
+      const todayLocal = localDate(isoDate(now))
+      const todayKey = isoDate(todayLocal)
+      if (todayKey < isoDate(start)) { statusClass = 'future'; statusText = '未开学 · 将在开学后自动生效' }
+      else if (todayKey > isoDate(end)) { statusClass = 'past'; statusText = '历史学期 · 已结束' }
       else {
-        const monday = new Date(start)
-        monday.setDate(monday.getDate() - ((monday.getDay() || 7) - 1))
-        const current = Math.min(weeks, Math.floor((today - monday) / 86400000 / 7) + 1)
+        const monday = new Date(start.getFullYear(), start.getMonth(), start.getDate() - ((start.getDay() || 7) - 1))
+        const dayNum = value => Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()) / 86400000
+        const current = Math.max(1, Math.min(weeks, Math.floor((dayNum(todayLocal) - dayNum(monday)) / 7) + 1))
         statusClass = 'active'; statusText = `进行中 · 当前为第 ${current} 周`
       }
     }
@@ -1668,6 +1782,7 @@ Page({
     this.updateSemesterStatus()
   },
   async saveSemester() {
+    if (this.data.semesterSaving) return
     const form = this.data.semesterForm
     if (!String(form.name || '').trim()) return this.toast('课表名称不能为空')
     if (form.start_date && form.end_date && form.end_date < form.start_date) return this.toast('结束日期不能早于开学日期')
@@ -1716,11 +1831,24 @@ Page({
         this.toast('当前已是默认背景')
         return
       }
+      this.removeSavedBackground(this.data.backgroundPath)
       wx.removeStorageSync('schedule_background')
       this.setData({ backgroundPath: '' })
       this.toast('已恢复默认背景')
       return
     }
+  },
+  removeSavedBackground(filePath) {
+    if (!filePath) return
+    const fs = wx.getFileSystemManager && wx.getFileSystemManager()
+    if (fs && typeof fs.removeSavedFile === 'function') {
+      fs.removeSavedFile({ filePath, fail: () => {} })
+    }
+  },
+  onWallpaperError() {
+    if (!this.data.backgroundPath) return
+    if (wx.removeStorageSync) wx.removeStorageSync('schedule_background')
+    this.setData({ backgroundPath: '' })
   },
   pickAndCropBackground(needCrop = true) {
     const onSelected = tempFilePath => {
@@ -1772,7 +1900,9 @@ Page({
   },
   saveBackgroundFile(tempFilePath) {
     const fs = wx.getFileSystemManager && wx.getFileSystemManager()
+    const prevPath = this.data.backgroundPath
     const applyPath = path => {
+      if (prevPath && prevPath !== path) this.removeSavedBackground(prevPath)
       wx.setStorageSync('schedule_background', path)
       this.setData({ backgroundPath: path })
       this.toast('背景已更新')
@@ -1787,22 +1917,26 @@ Page({
     })
   },
   async deleteSchedule() {
+    if (this._deletingSchedule || this.data.semesterSaving) return
     const schedule = this.data.schedule
     if (!schedule) return
     if (schedule.academic_student_id) { this.openAcademicQuery(); return }
-    const result = await this.modal({
-      title: '删除课表',
-      content: `确认删除“${schedule.term || schedule.name}”？其中全部课程也会删除。`,
-      confirmText: '删除',
-      danger: true,
-    })
-    if (!result.confirm) return
+    this._deletingSchedule = true
     try {
+      const result = await this.modal({
+        title: '删除课表',
+        content: `确认删除“${schedule.term || schedule.name}”？其中全部课程也会删除。`,
+        confirmText: '删除',
+        danger: true,
+      })
+      if (!result.confirm || this.closed) return
       await app.request(`/api/schedules/${schedule.id}`, { method: 'DELETE' })
+      if (this.closed) return
       this.setData({ semesterOpen: false })
       await this.load()
       this.toast('课表已删除')
     } catch (error) { this.toast(error.message) }
+    finally { this._deletingSchedule = false }
   },
   // ===== 导入（Excel 课表导入）=====
   openFileImportModal() {
@@ -1824,14 +1958,16 @@ Page({
     const name = file.name || path.split(/[\\/]/).pop() || '课表文件'
     // 优先从文件名推测学期日期（如 2025-2026-1.xlsx），与源项目 suggestSemesterDates 对齐
     const guessed = suggestSemesterDates(name)
-    const start = guessed ? guessed.start : (this.data.schedule && this.data.schedule.start_date || isoDate(new Date()))
-    const end = guessed ? guessed.end : isoDate(new Date(new Date(start).getTime() + (20 * 7 - 1) * 86400000))
+    const startObj = guessed ? localDate(guessed.start) : (localDate(this.data.schedule && this.data.schedule.start_date) || new Date())
+    const start = isoDate(startObj)
+    const endObj = guessed ? localDate(guessed.end) : new Date(startObj.getFullYear(), startObj.getMonth(), startObj.getDate() + 20 * 7 - 1)
+    const end = isoDate(endObj)
     this.setData({
       importOpen: true,
       importFile: { name, path },
       semesterName: defaultTermName(start),
-      startDate: String(start).slice(0,10),
-      endDate: String(end).slice(0,10),
+      startDate: start,
+      endDate: end,
     })
   },
   setSemesterName(event) { this.setData({ semesterName: event.detail.value }) },
@@ -1870,7 +2006,7 @@ Page({
     return Boolean(result.confirm)
   },
   async upload() {
-    if (this.data.uploading) return
+    if (this.data.uploading || this._confirmingUpload) return
     if (!this.data.importFile || !this.data.importFile.path) return this.toast('请重新选择课表文件')
     const semesterName = this.data.semesterName.trim()
     if (!semesterName) return this.toast('请填写学期名称')
@@ -1880,8 +2016,13 @@ Page({
       ['original', 'draft'].includes(item.variant_type) &&
       [item.name, item.term].some(value => String(value || '').trim() === semesterName))
     if (existing) {
-      overwrite = await this.confirmImportOverwrite(existing.name || existing.term || semesterName)
-      if (!overwrite) return
+      this._confirmingUpload = true
+      try {
+        overwrite = await this.confirmImportOverwrite(existing.name || existing.term || semesterName)
+      } finally {
+        this._confirmingUpload = false
+      }
+      if (!overwrite || this.closed) return
     }
     this.setData({ uploading: true })
     this.startImportTimer()
@@ -1906,8 +2047,9 @@ Page({
       if (result.imported) {
         this.setData({ importOpen: false, importFile: null });
         if (await this.load(result.schedule_id, false, true) === false) {
-          this.setData({ notice: '导入已完成，但课表刷新失败，请稍后刷新确认' });
-          return;
+          this.setData({ cacheNotice: '导入已完成，但课表刷新失败' })
+          this.toast('导入已完成，但课表刷新失败，请下拉刷新确认')
+          return
         }
         // 与“切换课表”口径一致：同名的多时段/单双周记录只计 1 门课。
         const importedCount = scheduleMeta(this.data.schedule).unique
@@ -1926,6 +2068,11 @@ Page({
     return { title: '序时 · 简洁好用的课程表' }
   },
   modal({ title = '', content = '', confirmText = '确定', cancelText = '取消', danger = false }) {
+    if (this._modalResolve) {
+      const prev = this._modalResolve
+      this._modalResolve = null
+      prev({ confirm: false, cancel: true })
+    }
     return new Promise(resolve => {
       this._modalResolve = resolve
       this.setData({
@@ -1950,6 +2097,11 @@ Page({
     }
   },
   actionSheet(itemList = []) {
+    if (this._actionSheetResolve) {
+      const prev = this._actionSheetResolve
+      this._actionSheetResolve = null
+      prev({ tapIndex: -1 })
+    }
     return new Promise(resolve => {
       this._actionSheetResolve = resolve
       this.setData({
@@ -1987,5 +2139,5 @@ Page({
     if (/privacy/i.test(msg)) return this.toast('需先同意《用户隐私保护指引》后再选择')
     if (/auth|deny|permission/i.test(msg)) return this.toast('请在设置中开启相册/相机权限')
   },
-  toast(title) { wx.showToast({ title, icon: 'none' }) },
+  toast(title, icon = 'none') { wx.showToast({ title: title || '操作失败', icon }) },
 })

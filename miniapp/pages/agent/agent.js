@@ -41,6 +41,7 @@ Page({
     this.loginSession = ''
   },
   onShow() {
+    this.closed = false
     const theme = readThemePrefs()
     this.setData(theme)
     if (wx.setNavigationBarColor) {
@@ -54,8 +55,28 @@ Page({
     // 离开页面（如长按识别二维码跳去微信）会中断轮询链，返回时若有进行中的扫码会话则恢复
     if (this.loginSession && this.data.connecting) this.pollLogin('')
   },
-  onHide() { this.pollCancelled = true },
-  onUnload() { this.pollCancelled = true },
+  clearPollTimer() {
+    if (this._pollTimer && typeof clearTimeout === 'function') {
+      clearTimeout(this._pollTimer)
+    }
+    this._pollTimer = null
+  },
+  onHide() {
+    this.pollCancelled = true
+    this.pollToken = (this.pollToken || 0) + 1
+    this.clearPollTimer()
+  },
+  onUnload() {
+    this.closed = true
+    this.pollCancelled = true
+    this.pollToken = (this.pollToken || 0) + 1
+    this.clearPollTimer()
+    if (this._modalResolve) {
+      const resolve = this._modalResolve
+      this._modalResolve = null
+      resolve({ confirm: false, cancel: true })
+    }
+  },
   async loadStatus() {
     this.setData({ loading: true })
     try {
@@ -100,10 +121,9 @@ Page({
         }
       }
       // 账号关联可能替换课表归属，旧账号缓存不能继续展示。
-      for (const key of ['schedules_cache', 'other_schedules_cache', 'bound_student', 'latest_import_schedule_id']) wx.removeStorageSync(key)
+      for (const key of ['schedules_cache', 'schedules_cache_at', 'other_schedules_cache', 'other_sync_dismissed', 'bound_student', 'bound_student_sync', 'latest_import_schedule_id', 'academic_pending_task_id']) wx.removeStorageSync(key)
       if (result.school_conflict_resolved) {
         wx.removeStorageSync('active_schedule_id')
-        wx.removeStorageSync('academic_pending_task_id')
         if (result.schedule_id) wx.setStorageSync('active_schedule_id', result.schedule_id)
       }
       const notes = []
@@ -128,7 +148,7 @@ Page({
     try {
       await app.request('/api/account/link', { method: 'DELETE' })
       // 服务端已吊销全部会话：清除本地令牌，下次请求静默重新登录为全新账号
-      for (const key of ['session_token', 'schedules_cache', 'other_schedules_cache', 'bound_student', 'active_schedule_id', 'latest_import_schedule_id', 'academic_pending_task_id']) wx.removeStorageSync(key)
+      for (const key of ['session_token', 'schedules_cache', 'schedules_cache_at', 'other_schedules_cache', 'other_sync_dismissed', 'bound_student', 'bound_student_sync', 'active_schedule_id', 'latest_import_schedule_id', 'academic_pending_task_id']) wx.removeStorageSync(key)
       this.setData({ account: { linked: false, email: '' } })
       this.toast('已解除绑定')
       this.loadStatus()
@@ -136,7 +156,9 @@ Page({
     finally { this.setData({ linking: false }) }
   },
   async connectChannel() {
+    if (this.data.connecting) return
     this.pollCancelled = false
+    this.clearPollTimer()
     this.setData({ connecting: true, loginStatus: '正在生成二维码…', needVerifyCode: false })
     try {
       const result = await app.request('/api/integrations/weixin/login', { method: 'POST' })
@@ -170,12 +192,16 @@ Page({
     } finally { this.saving = false }
   },
   async pollLogin(verifyCode = '') {
-    if (this.pollCancelled || !this.loginSession) return
+    if (this.closed || this.pollCancelled || !this.loginSession) return
+    this.clearPollTimer()
     // 每次启动/恢复轮询都递增令牌，使旧轮询链的定时器自动失效，避免 onShow 恢复后出现双链路
+    const sessionId = this.loginSession
     const token = (this.pollToken = (this.pollToken || 0) + 1)
+    const stale = () => this.closed || this.pollCancelled || token !== this.pollToken || this.loginSession !== sessionId
     try {
-      const result = await app.request(`/api/integrations/weixin/login/${this.loginSession}/poll`,
+      const result = await app.request(`/api/integrations/weixin/login/${sessionId}/poll`,
         { method: 'POST', data: { verify_code: verifyCode } })
+      if (stale()) return
       if (result.connected) {
         this.loginSession = ''
         this.setData({ connecting: false, qrDataUrl: '',
@@ -197,8 +223,14 @@ Page({
         return
       }
       this.setData({ loginStatus: status === 'scaned' ? '已扫码，请在微信中确认连接…' : this.data.loginStatus })
-      if (!this.pollCancelled && token === this.pollToken) setTimeout(() => this.pollLogin(''), 1200)
+      if (!stale() && typeof setTimeout === 'function') {
+        this._pollTimer = setTimeout(() => {
+          this._pollTimer = null
+          this.pollLogin('')
+        }, 1200)
+      }
     } catch (error) {
+      if (stale()) return
       this.loginSession = ''
       this.setData({ connecting: false, qrDataUrl: '', loginStatus: '' }); this.toast(error.message)
     }
@@ -211,6 +243,11 @@ Page({
     this.pollLogin(code)
   },
   modal({ title = '', content = '', confirmText = '确定', cancelText = '取消', danger = false }) {
+    if (this._modalResolve) {
+      const prev = this._modalResolve
+      this._modalResolve = null
+      prev({ confirm: false, cancel: true })
+    }
     return new Promise(resolve => {
       this._modalResolve = resolve
       this.setData({
@@ -246,6 +283,8 @@ Page({
     if (!result.confirm) return
     try {
       this.pollCancelled = true
+      this.pollToken = (this.pollToken || 0) + 1
+      this.clearPollTimer()
       this.loginSession = ''
       await app.request(`/api/agent-bindings/${provider}`, { method: 'DELETE' })
       this.setData({ qrDataUrl: '' })

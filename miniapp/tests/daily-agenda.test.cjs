@@ -388,3 +388,210 @@ test('date strip scroll-view avoids nested enhanced mode and slow horizontal dra
   page.onSwipeEnd({ changedTouches: [{ clientX: 240, clientY: 160 }] })
   assert.equal(page.data.week, 6)
 })
+
+test('daily header is decoupled from vertical scroll-view, uses backwards fill-mode, and binds WXS swipe', () => {
+  const wxml = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.join(__dirname, '../pages/index/index.wxss'), 'utf8')
+
+  assert.match(wxml, /<wxs module="dailySwipe" src="\.\/daily-swipe\.wxs"><\/wxs>/)
+  assert.match(wxml, /<view class="daily-page-shell[^"]*">\s*<view class="daily-header-wrap">/)
+  assert.match(wxml, /<scroll-view class="daily-calendar-scroll"[^>]*bindtouchstart="onDailyStripTouchStart"/)
+  const shellStart = wxml.indexOf('<view class="daily-page-shell')
+  const bodyScrollStart = wxml.indexOf('<scroll-view class="daily-body-scroll"')
+  const stripIndex = wxml.indexOf('<scroll-view class="daily-calendar-scroll"')
+  assert.ok(shellStart !== -1 && bodyScrollStart !== -1 && stripIndex !== -1)
+  assert.ok(stripIndex > shellStart && stripIndex < bodyScrollStart)
+  assert.match(wxml, /<view class="daily-body" bindtouchstart="\{\{dailySwipe\.onStart\}\}" bindtouchmove="\{\{dailySwipe\.onMove\}\}" bindtouchend="\{\{dailySwipe\.onEnd\}\}" bindtouchcancel="\{\{dailySwipe\.onCancel\}\}">/)
+  assert.match(wxml, /<view class="daily-body-inner[^"]*"[^>]*bindanimationend="onDailySlideAnimEnd">/)
+
+  const dailyHeaderRule = wxss.match(/\.daily-header\s*\{[^}]*\}/)
+  assert.ok(dailyHeaderRule)
+  assert.doesNotMatch(dailyHeaderRule[0], /position\s*:\s*sticky/)
+  assert.match(wxss, /\.daily-page-shell\s*\{[^}]*display\s*:\s*flex/)
+  assert.match(wxss, /\.daily-body-scroll\s*\{[^}]*flex\s*:\s*1/)
+  assert.match(wxss, /\.daily-body-inner\.slide-in-right-a\s*\{[^}]*\bbackwards\s*;/)
+  assert.doesNotMatch(wxss, /\.daily-body-inner\.slide-in-[^}]*\bboth\s*;/)
+})
+
+test('daily-swipe.wxs uses strict ES5 and handles horizontal drag, diagonal drag, vertical scroll, and multi-touch', () => {
+  const wxsSource = fs.readFileSync(path.join(__dirname, '../pages/index/daily-swipe.wxs'), 'utf8')
+  assert.doesNotMatch(wxsSource, /\b(let|const)\b/)
+  assert.doesNotMatch(wxsSource, /=>/)
+  assert.doesNotMatch(wxsSource, /`/)
+  assert.doesNotMatch(wxsSource, /\bDate\.now\b/)
+
+  let now = 1000
+  const mod = { exports: {} }
+  vm.runInNewContext(wxsSource, {
+    module: mod,
+    getDate: () => ({ getTime: () => now }),
+  })
+  const wxs = mod.exports
+
+  const instanceState = {}
+  const removedClasses = []
+  const styles = []
+  const calls = []
+  const inner = {
+    removeClass: name => removedClasses.push(name),
+    setStyle: style => styles.push(style),
+  }
+  const ownerInstance = {
+    selectComponent: selector => (selector === '.daily-body-inner' ? inner : null),
+    callMethod: (name, arg) => calls.push({ name, arg }),
+  }
+  const event = (touches, changedTouches = []) => ({
+    instance: { getState: () => instanceState },
+    touches,
+    changedTouches,
+  })
+
+  // 1. Horizontal drag: returns false, updates style on render thread without callMethod, commits on release >= 48px
+  wxs.onStart(event([{ identifier: 1, clientX: 240, clientY: 160 }]), ownerInstance)
+  const moveResult = wxs.onMove(event([{ identifier: 1, clientX: 190, clientY: 164 }]), ownerInstance)
+  assert.equal(moveResult, false)
+  assert.equal(calls.length, 0)
+  assert.ok(removedClasses.includes('slide-in-right-a'))
+  assert.match(styles[styles.length - 1].transform, /^translate3d\(-\d+px,0,0\)$/)
+
+  now += 120
+  wxs.onEnd(event([], [{ identifier: 1, clientX: 170, clientY: 166 }]), ownerInstance)
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ name: 'onDailySwipeCommit', arg: { offset: 1 } }])
+  assert.equal(styles[styles.length - 1].transform, '')
+
+  // 2. Slight diagonal drag (dx = -56, dy = 42, ratio 1.33): locks horizontal and commits
+  calls.length = 0
+  styles.length = 0
+  wxs.onStart(event([{ identifier: 2, clientX: 220, clientY: 140 }]), ownerInstance)
+  assert.equal(wxs.onMove(event([{ identifier: 2, clientX: 164, clientY: 182 }]), ownerInstance), false)
+  now += 200
+  wxs.onEnd(event([], [{ identifier: 2, clientX: 164, clientY: 182 }]), ownerInstance)
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ name: 'onDailySwipeCommit', arg: { offset: 1 } }])
+
+  // 3. Vertical scroll: locks vertical, returns undefined, never calls setStyle or callMethod
+  calls.length = 0
+  styles.length = 0
+  wxs.onStart(event([{ identifier: 3, clientX: 200, clientY: 140 }]), ownerInstance)
+  assert.equal(wxs.onMove(event([{ identifier: 3, clientX: 204, clientY: 190 }]), ownerInstance), undefined)
+  wxs.onEnd(event([], [{ identifier: 3, clientX: 205, clientY: 220 }]), ownerInstance)
+  assert.equal(styles.length, 0)
+  assert.equal(calls.length, 0)
+
+  // 4. Multi-touch: second finger start/end does not overwrite first finger or leave card stuck
+  calls.length = 0
+  styles.length = 0
+  wxs.onStart(event([{ identifier: 4, clientX: 200, clientY: 150 }]), ownerInstance)
+  wxs.onMove(event([{ identifier: 4, clientX: 170, clientY: 152 }]), ownerInstance)
+  // Second finger touches and lifts while finger 4 stays active
+  wxs.onStart(event([{ identifier: 4, clientX: 170, clientY: 152 }, { identifier: 5, clientX: 50, clientY: 300 }]), ownerInstance)
+  wxs.onEnd(event([{ identifier: 4, clientX: 170, clientY: 152 }], [{ identifier: 5, clientX: 50, clientY: 300 }]), ownerInstance)
+  assert.equal(instanceState.active, true)
+  assert.equal(calls.length, 0)
+  // Finger 4 lifts below threshold -> snaps back smoothly
+  wxs.onEnd(event([], [{ identifier: 4, clientX: 170, clientY: 152 }]), ownerInstance)
+  assert.equal(instanceState.active, false)
+  assert.equal(calls.length, 0)
+  assert.equal(styles[styles.length - 1].transform, 'translate3d(0,0,0)')
+  assert.match(styles[styles.length - 1].transition, /cubic-bezier/)
+})
+
+test('daily strip refresh skips redundant updates, auto-clears scrollIntoView, and batches date navigation', () => {
+  let page, timerSeq = 0
+  const timeouts = new Map()
+  const storage = new Map()
+  const setDataCalls = []
+  const sandbox = {
+    getApp: () => ({ request: async () => [] }),
+    Page: value => { page = value },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: (cb, ms) => { const id = ++timerSeq; timeouts.set(id, { cb, ms }); return id },
+    clearTimeout: id => timeouts.delete(id),
+    wx: {
+      getStorageSync: key => storage.get(key),
+      setStorageSync: (key, value) => storage.set(key, value),
+      removeStorageSync: key => storage.delete(key),
+      setNavigationBarTitle: () => {},
+      getWindowInfo: () => ({ windowHeight: 800 }),
+      nextTick: cb => cb(),
+    },
+  }
+  vm.runInNewContext(source, sandbox)
+  page.setData = values => {
+    setDataCalls.push(values)
+    Object.assign(page.data, values)
+  }
+
+  page.setData({ schedule: schedule([course({ weeks: [12, 13, 14] })]), dailyDate: '2026-12-03', currentTab: 'daily' })
+  setDataCalls.length = 0
+  page.refreshDaily(at('08:30'))
+  assert.equal(setDataCalls.length, 1)
+  assert.ok(Array.isArray(setDataCalls[0].dailyStripDays))
+  assert.equal(page.data.dailyScrollIntoView, 'daily-day-2026-11-30')
+  assert.equal(timeouts.size, 1)
+
+  // Unchanged 30s clock refresh omits dailyStripDays and dailyScrollIntoView
+  setDataCalls.length = 0
+  page.refreshDaily(at('08:31'))
+  assert.equal(setDataCalls.length, 1)
+  assert.equal('dailyStripDays' in setDataCalls[0], false)
+  assert.equal('dailyScrollIntoView' in setDataCalls[0], false)
+
+  // Auto-clear timer resets dailyScrollIntoView and prevents re-centering on same-day refresh
+  const [{ cb }] = Array.from(timeouts.values())
+  timeouts.clear()
+  cb()
+  assert.equal(page.data.dailyScrollIntoView, '')
+  setDataCalls.length = 0
+  page.refreshDaily(at('08:32'))
+  assert.equal('dailyScrollIntoView' in setDataCalls[0], false)
+
+  // User touching the date strip cancels pending timer and clears scrollIntoView
+  page.navigateDailyDate('2026-12-04')
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  assert.equal(timeouts.size, 1)
+  page.onDailyStripTouchStart()
+  assert.equal(timeouts.size, 0)
+  assert.equal(page.data.dailyScrollIntoView, '')
+  setDataCalls.length = 0
+  page.refreshDaily(at('08:33'))
+  assert.equal('dailyScrollIntoView' in setDataCalls[0], false)
+
+  // navigateDailyDate executes a single setData call, and onDailySlideAnimEnd clears dailySlideAnim
+  setDataCalls.length = 0
+  page.navigateDailyDate('2026-12-05')
+  assert.equal(setDataCalls.length, 1)
+  assert.match(page.data.dailySlideAnim, /^slide-in-right-[ab]$/)
+  page.onDailySlideAnimEnd()
+  assert.equal(page.data.dailySlideAnim, '')
+
+  // onDailySwipeCommit switches dates and goDailyToday recenters even after scrollIntoView cleared
+  page.onDailySwipeCommit({ offset: -1 })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  page.onDailySwipeCommit({ offset: 1 })
+  assert.equal(page.data.dailyDate, '2026-12-05')
+  const today = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  const todayKey = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+  page.navigateDailyDate(todayKey)
+  page.onDailyStripTouchStart()
+  assert.equal(page.data.dailyScrollIntoView, '')
+  page.goDailyToday()
+  assert.match(page.data.dailyScrollIntoView, /^daily-day-\d{4}-\d{2}-\d{2}$/)
+
+  // onHide and onUnload cancel pending auto-clear timer
+  assert.equal(timeouts.size, 1)
+  page.onHide()
+  assert.equal(timeouts.size, 0)
+
+  // JS fallback multi-touch guard keeps active horizontal drag intact
+  page.setData({ dailyDate: '2026-12-03', dailyBodyStyle: '' })
+  page.onDailySwipeStart({ touches: [{ identifier: 1, clientX: 200, clientY: 120 }] })
+  page.onDailySwipeMove({ touches: [{ identifier: 1, clientX: 165, clientY: 122 }] })
+  page.onDailySwipeStart({ touches: [{ identifier: 1, clientX: 165, clientY: 122 }, { identifier: 2, clientX: 40, clientY: 200 }] })
+  page.onDailySwipeEnd({ touches: [{ identifier: 1, clientX: 165, clientY: 122 }], changedTouches: [{ identifier: 2, clientX: 40, clientY: 200 }] })
+  assert.equal(page.data.dailyDate, '2026-12-03')
+  page.onDailySwipeEnd({ touches: [], changedTouches: [{ identifier: 1, clientX: 130, clientY: 124 }] })
+  assert.equal(page.data.dailyDate, '2026-12-04')
+  page.onUnload()
+})

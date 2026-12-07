@@ -1,0 +1,151 @@
+var SLIDE_CLASSES = [
+  'slide-in-right-a',
+  'slide-in-right-b',
+  'slide-in-left-a',
+  'slide-in-left-b'
+]
+
+function findTouch(list, id) {
+  if (!list || !list.length) return null
+  if (id === null || id === undefined) return list[0]
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].identifier === id) return list[i]
+  }
+  return null
+}
+
+function clearSlideClasses(inner) {
+  if (!inner || !inner.removeClass) return
+  for (var i = 0; i < SLIDE_CLASSES.length; i++) {
+    inner.removeClass(SLIDE_CLASSES[i])
+  }
+}
+
+function resetInner(inner, animate) {
+  if (!inner || !inner.setStyle) return
+  if (animate) {
+    inner.setStyle({
+      transform: 'translate3d(0,0,0)',
+      opacity: '1',
+      transition: 'transform .22s cubic-bezier(.22,1,.36,1),opacity .22s ease'
+    })
+  } else {
+    inner.setStyle({
+      transform: '',
+      opacity: '',
+      transition: ''
+    })
+  }
+}
+
+function onStart(event, ownerInstance) {
+  var state = event.instance.getState()
+  if (state.active) return
+  var touch = event.touches && event.touches[0]
+  if (!touch) return
+  state.active = true
+  state.id = touch.identifier !== undefined ? touch.identifier : null
+  state.x = touch.clientX
+  state.y = touch.clientY
+  state.t = getDate().getTime()
+  state.locked = ''
+  state.offset = 0
+  if (state.dirty) {
+    resetInner(ownerInstance.selectComponent('.daily-body-inner'), false)
+    state.dirty = false
+  }
+}
+
+function onMove(event, ownerInstance) {
+  var state = event.instance.getState()
+  if (!state.active || state.locked === 'v') return
+  var touch = findTouch(event.touches, state.id)
+  if (!touch) return
+  var dx = touch.clientX - state.x
+  var dy = touch.clientY - state.y
+  var adx = Math.abs(dx)
+  var ady = Math.abs(dy)
+  if (!state.locked) {
+    if (adx < 10 && ady < 10) return
+    if (ady > adx * 1.15) {
+      state.locked = 'v'
+      return
+    }
+    if (adx > ady * 1.05) {
+      state.locked = 'h'
+      clearSlideClasses(ownerInstance.selectComponent('.daily-body-inner'))
+    } else {
+      return
+    }
+  }
+  var offset = Math.max(-120, Math.min(120, Math.round(dx * 0.65)))
+  var opacity = Math.max(0.58, Math.round((1 - Math.abs(offset) / 340) * 100) / 100)
+  if (Math.abs(offset - state.offset) >= 1) {
+    state.offset = offset
+    var inner = ownerInstance.selectComponent('.daily-body-inner')
+    if (inner && inner.setStyle) {
+      inner.setStyle({
+        transform: 'translate3d(' + offset + 'px,0,0)',
+        opacity: '' + opacity,
+        transition: 'none'
+      })
+    }
+    state.dirty = true
+  }
+  return false
+}
+
+function onCancel(event, ownerInstance) {
+  var state = event.instance.getState()
+  var wasHorizontal = state.locked === 'h' || state.dirty
+  state.active = false
+  state.id = null
+  state.locked = ''
+  state.offset = 0
+  if (wasHorizontal) {
+    resetInner(ownerInstance.selectComponent('.daily-body-inner'), true)
+    state.dirty = true
+  }
+}
+
+function onEnd(event, ownerInstance) {
+  var state = event.instance.getState()
+  if (!state.active) return
+  if (findTouch(event.touches, state.id)) return
+  var touch = findTouch(event.changedTouches, state.id) || (event.changedTouches && event.changedTouches[0])
+  var locked = state.locked
+  var startX = state.x
+  var startY = state.y
+  var startT = state.t
+  var wasDirty = state.dirty
+  state.active = false
+  state.id = null
+  state.locked = ''
+  state.offset = 0
+  var inner = ownerInstance.selectComponent('.daily-body-inner')
+  if (touch && locked !== 'v') {
+    var dx = touch.clientX - startX
+    var dy = touch.clientY - startY
+    var adx = Math.abs(dx)
+    var ady = Math.abs(dy)
+    var dt = getDate().getTime() - startT
+    var shouldCommit = (locked === 'h' && adx >= 48) || (adx >= 48 && adx >= ady * 1.25 && dt <= 600)
+    if (shouldCommit) {
+      resetInner(inner, false)
+      state.dirty = false
+      ownerInstance.callMethod('onDailySwipeCommit', { offset: dx < 0 ? 1 : -1 })
+      return
+    }
+  }
+  if (locked === 'h' || wasDirty) {
+    resetInner(inner, true)
+    state.dirty = true
+  }
+}
+
+module.exports = {
+  onStart: onStart,
+  onMove: onMove,
+  onEnd: onEnd,
+  onCancel: onCancel
+}

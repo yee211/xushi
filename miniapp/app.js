@@ -68,10 +68,14 @@ App({
         url: `${apiBaseUrl}/api/auth/wechat`, method: 'POST',
         header: { 'content-type': 'application/json' }, data: { code },
         success: ({ statusCode, data }) => {
-          if (statusCode >= 200 && statusCode < 300 && data.token) {
-            wx.setStorageSync('session_token', data.token)
-            resolve(data.token)
-          } else reject(new Error(data.detail || '微信登录失败'))
+          try {
+            if (statusCode >= 200 && statusCode < 300 && data && data.token) {
+              wx.setStorageSync('session_token', data.token)
+              resolve(data.token)
+            } else reject(new Error((data && data.detail) || '微信登录失败'))
+          } catch (error) {
+            reject(error)
+          }
         },
         fail: error => reject(new Error(`无法连接服务器：${error.errMsg || '网络异常'}`)),
       })
@@ -100,7 +104,7 @@ App({
         header: { 'content-type': 'application/json', Authorization: `Bearer ${token}`, ...(options.header || {}) },
         success: async ({ statusCode, data }) => {
           if (statusCode === 401 && !retried) {
-            wx.removeStorageSync('session_token')
+            if (wx.getStorageSync('session_token') === token) wx.removeStorageSync('session_token')
             try { resolve(await this.request(path, options, true)) } catch (error) { reject(error) }
           } else if (statusCode >= 200 && statusCode < 300) resolve(data)
           else {
@@ -125,7 +129,7 @@ App({
         success: async ({ statusCode, data }) => {
           let body = {}; try { body = JSON.parse(data) } catch (_) {}
           if (statusCode === 401 && !retried) {
-            wx.removeStorageSync('session_token')
+            if (wx.getStorageSync('session_token') === token) wx.removeStorageSync('session_token')
             try { resolve(await this.upload(path, filePath, formData, true)) } catch (error) { reject(error) }
           } else if (statusCode >= 200 && statusCode < 300) resolve(body)
           else {

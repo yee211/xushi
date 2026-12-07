@@ -46,7 +46,7 @@
         </view>
         <view class="academic-alert info-alert" wx:if="{{busy && !error}}">
           <view class="alert-spinner mini"></view>
-          <text class="alert-text">正在查找学生信息…</text>
+          <text class="alert-text">{{busyText || '正在处理…'}}</text>
         </view>
       </view>
 

@@ -29,7 +29,7 @@ function navBarConfig(theme) {
 }
 
 Page({
-  data: { nightMode: false, backgroundPath: '', uiStyle: 'material', materialColor: 'pink', syncStatus: '', bound: null, lastSyncedText: '', keyword: '', students: [], selected: null, terms: [], termIndex: 0, busy: false, error: '', notice: '', searched: false },
+  data: { nightMode: false, backgroundPath: '', uiStyle: 'material', materialColor: 'pink', syncStatus: '', bound: null, lastSyncedText: '', keyword: '', students: [], selected: null, terms: [], termIndex: 0, busy: false, busyText: '', error: '', notice: '', searched: false },
   onShow() {
     const theme = readThemePrefs()
     this.hidden = false
@@ -43,7 +43,7 @@ Page({
     }
   },
   async onLoad() {
-    this.setData({ busy: true })
+    this.setData({ busy: true, busyText: '正在读取绑定信息…' })
     try {
       const binding = await app.request('/api/academic/binding')
       if (this.closed) return
@@ -54,16 +54,15 @@ Page({
       } else {
         wx.removeStorageSync('bound_student')
       }
-    }
-    catch (e) { if (!this.closed) this.setData({ error: e.message }) }
-    finally { if (!this.closed && !this.data.syncStatus) this.setData({ busy: false }) }
-    if (this.data.bound) {
-      try {
+      if (!this.closed && this.data.bound) {
         const latest = await app.request('/api/academic/binding/sync/tasks/latest')
+        if (this.closed) return
         if (latest.task && (['queued', 'running'].includes(latest.task.state) || wx.getStorageSync('academic_pending_task_id') === latest.task.id)) await this.followTask(latest.task)
         else if (latest.task && latest.task.state === 'failed') this.setData({ error: latest.task.error })
-      } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
+      }
     }
+    catch (e) { if (!this.closed) this.setData({ error: e.message }) }
+    finally { if (!this.closed && !this.data.syncStatus) this.setData({ busy: false, busyText: '' }) }
   },
   onHide() { this.pollRevision = (this.pollRevision || 0) + 1; this.hidden = true; clearTimeout(this.pollTimer) },
   onUnload() { this.pollRevision = (this.pollRevision || 0) + 1; this.closed = true; this.hidden = true; clearTimeout(this.pollTimer) },
@@ -73,12 +72,12 @@ Page({
     if (this.data.busy) return
     const keyword = this.data.keyword.trim()
     if (!keyword) { this.setData({ error: '请输入姓名、专业、班级或年级关键词' }); return }
-    this.setData({ busy: true, error: '', notice: '', selected: null, students: [], searched: false })
+    this.setData({ busy: true, busyText: '正在查找学生信息…', error: '', notice: '', selected: null, students: [], searched: false })
     try {
       const data = await app.request('/api/academic/students', { data: { q: keyword }, timeout: 120000 })
       if (!this.closed) this.setData({ students: data.students || [], searched: true, notice: data.stale ? '学校暂时无法连接，先为你显示已保存的学生信息。' : data.truncated ? '找到的学生较多，请补充姓名或班级，方便找到自己。' : '' })
     } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
-    finally { if (!this.closed) this.setData({ busy: false }) }
+    finally { if (!this.closed) this.setData({ busy: false, busyText: '' }) }
   },
   choose(e) {
     if (this.data.busy) return
@@ -107,7 +106,7 @@ Page({
   },
   async bindSchool() {
     if (this.data.busy || !this.data.selected) return
-    this.setData({ busy: true, error: '' })
+    this.setData({ busy: true, busyText: '正在绑定并提交同步…', error: '' })
     try {
       const data = await app.request('/api/academic/binding', { method: 'PUT', data: { student_id: this.data.selected.id } })
       wx.setStorageSync('bound_student', data.student)
@@ -127,7 +126,7 @@ Page({
         await this.followTask(task)
       }
     } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
-    finally { if (!this.closed && !this.data.syncStatus) this.setData({ busy: false }) }
+    finally { if (!this.closed && !this.data.syncStatus) this.setData({ busy: false, busyText: '' }) }
   },
   async syncSchool() {
     if (this.data.busy || !this.data.bound || !this.data.terms.length) return
@@ -214,40 +213,47 @@ Page({
         wx.showToast({ title: '暂无恢复记录', icon: 'none' })
         return
       }
-      wx.showActionSheet({ itemList: backups.map(b => new Date(b.created_at).toLocaleString() + ' · ' + b.schedule_count + '份课表'), success: choice => {
-        if (this.closed) return
+      const visibleBackups = backups.slice(0, 6)
+      wx.showActionSheet({ itemList: visibleBackups.map(b => new Date(b.created_at).toLocaleString() + ' · ' + b.schedule_count + '份课表'), success: choice => {
+        if (this.closed || !visibleBackups[choice.tapIndex]) return
         wx.showModal({ title: '恢复这份课表？', content: '将恢复所选时间保存的课表，替换当前全部课表和调课。当前内容会先备份，可再次恢复。学校自动同步仍会继续更新课表。', confirmText: '恢复课表', cancelText: '暂不恢复', confirmColor: '#b74343', success: async answer => {
           if (!answer.confirm || this.closed || this.data.busy) return
-          this.setData({ busy: true, error: '' })
+          this.setData({ busy: true, busyText: '正在恢复课表…', error: '' })
           try {
-            const result = await app.request('/api/academic/backups/' + encodeURIComponent(backups[choice.tapIndex].id) + '/restore', { method: 'POST' })
+            const result = await app.request('/api/academic/backups/' + encodeURIComponent(visibleBackups[choice.tapIndex].id) + '/restore', { method: 'POST' })
             if (this.closed) return
             wx.setStorageSync('active_schedule_id', result.schedule_id)
             this.setData({ lastSyncedText: '已恢复同步前课表' })
             const pages = getCurrentPages()
             const previous = pages[pages.length - 2]
             if (previous && typeof previous.load === 'function') await previous.load(result.schedule_id, false, true)
-            wx.showToast({ title: '已恢复课表和调课', icon: 'success' })
+            if (!this.closed) wx.showToast({ title: '已恢复课表和调课', icon: 'success' })
           } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
-          finally { if (!this.closed) this.setData({ busy: false }) }
+          finally { if (!this.closed) this.setData({ busy: false, busyText: '' }) }
         } })
       } })
     } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
-    finally { if (!this.closed) this.setData({ busy: false }) }
+    finally { if (!this.closed) this.setData({ busy: false, busyText: '' }) }
   },
   unbindSchool() {
-    if (this.data.busy) return
-    wx.showModal({ title: '解除学校绑定？', content: '解除后不再自动同步学校课表，已同步的课表会保留。你可以随时重新绑定或选择其他学校身份。', confirmText: '解除绑定', cancelText: '保留绑定', confirmColor: '#b74343', success: async res => {
-      if (!res.confirm || this.closed) return
-      this.setData({ busy: true, error: '' })
+    if (this.data.busy || this._confirmingUnbind) return
+    this._confirmingUnbind = true
+    const release = () => { this._confirmingUnbind = false }
+    wx.showModal({ title: '解除学校绑定？', content: '解除后不再自动同步学校课表，已同步的课表会保留。你可以随时重新绑定或选择其他学校身份。', confirmText: '解除绑定', cancelText: '保留绑定', confirmColor: '#b74343', fail: release, complete: release, success: async res => {
+      release()
+      if (!res.confirm || this.closed || this.data.busy) return
+      this.setData({ busy: true, busyText: '正在解除绑定…', error: '' })
       try {
         await app.request('/api/academic/binding', { method: 'DELETE' })
+        this.pollRevision = (this.pollRevision || 0) + 1
+        if (typeof clearTimeout === 'function') clearTimeout(this.pollTimer)
+        this.pendingTask = null
         wx.removeStorageSync('bound_student')
         wx.removeStorageSync('bound_student_sync')
-        if (!this.closed) this.setData({ bound: null, selected: null, students: [], terms: [], searched: false })
         wx.removeStorageSync('academic_pending_task_id')
+        if (!this.closed) this.setData({ bound: null, selected: null, students: [], terms: [], searched: false, syncStatus: '', lastSyncedText: '' })
       } catch (e) { if (!this.closed) this.setData({ error: e.message }) }
-      finally { if (!this.closed) this.setData({ busy: false }) }
+      finally { if (!this.closed) this.setData({ busy: false, busyText: '' }) }
     } })
   }
 })

@@ -79,13 +79,44 @@ Page({
       return []
     } finally { if (!this.closed && revision === this._savedRevision) this.setData({ loadingSaved: false }) }
   },
+  clearScrollTimer() {
+    if (this._scrollClearTimer && typeof clearTimeout === 'function') {
+      clearTimeout(this._scrollClearTimer)
+    }
+    this._scrollClearTimer = null
+  },
+  scrollToSelectedPanel() {
+    this.clearScrollTimer()
+    const scheduleClear = () => {
+      if (typeof setTimeout !== 'function') return
+      this._scrollClearTimer = setTimeout(() => {
+        this._scrollClearTimer = null
+        if (!this.closed && this.data.scrollIntoView) {
+          this.setData({ scrollIntoView: '' })
+        }
+      }, 450)
+    }
+    if (typeof wx !== 'undefined' && typeof wx.nextTick === 'function') {
+      this.setData({ scrollIntoView: '' })
+      wx.nextTick(() => {
+        if (!this.closed) {
+          this.setData({ scrollIntoView: 'selected-panel' })
+          scheduleClear()
+        }
+      })
+    } else {
+      this.setData({ scrollIntoView: 'selected-panel' })
+      scheduleClear()
+    }
+  },
   async selectSavedPerson(person, saved = true) {
     if (this.data.busy) return
     const student = {
       ...(person.snapshot && person.snapshot.student),
       id: (person.snapshot && person.snapshot.student && person.snapshot.student.id) || person.student_id
     }
-    this.setData({ busy: true, selected: student, remark: person.remark || '', saved, error: '', scrollIntoView: 'selected-panel', updatedText: person.updated_at ? new Date(person.updated_at).toLocaleString() : '' })
+    this.setData({ busy: true, selected: student, remark: person.remark || '', saved, error: '', updatedText: person.updated_at ? new Date(person.updated_at).toLocaleString() : '' })
+    this.scrollToSelectedPanel()
     try { await this.loadTerms(student, person.term) }
     finally { if (!this.closed) this.setData({ busy: false }) }
   },
@@ -155,7 +186,7 @@ Page({
     }
     wx.navigateBack()
   },
-  onUnload() { this.closed = true },
+  onUnload() { this.closed = true; this.clearScrollTimer() },
   inputKeyword(e) { this.setData({ keyword: e.detail.value }) },
   inputRemark(e) { this.setData({ remark: e.detail.value }) },
   changeTerm(e) { this.setData({ termIndex: Number(e.detail.value) }) },
@@ -185,21 +216,25 @@ Page({
     if (this.data.busy) return
     const student = this.data.students.find(s => s.id === e.currentTarget.dataset.id)
     if (!student) return
-    this.setData({ busy: true, selected: student, remark: '', saved: false, updatedText: '', error: '', scrollIntoView: '', terms: student.default_term ? [student.default_term] : [], termIndex: 0 })
-    this.setData({ scrollIntoView: 'selected-panel' })
+    this.setData({ busy: true, selected: student, remark: '', saved: false, updatedText: '', error: '', terms: student.default_term ? [student.default_term] : [], termIndex: 0 })
+    this.scrollToSelectedPanel()
+    let termsLoaded = false
     try {
       const result = await app.request('/api/academic/others')
       const people = (result && Array.isArray(result.people)) ? result.people : []
       const person = people.find(p => p.student_id === student.id)
       if (person && !this.closed) this.setData({ saved: true, remark: person.remark || '', updatedText: person.updated_at ? new Date(person.updated_at).toLocaleString() : '' })
+      termsLoaded = true
       await this.loadTerms(student, person && person.term)
     } catch (e) {
       if (!this.closed) {
         this.setData({ error: e.message })
-        await this.loadTerms(student)
+        if (!termsLoaded) {
+          termsLoaded = true
+          await this.loadTerms(student)
+        }
       }
     } finally {
-      if (!this.closed && !this.data.terms.length) await this.loadTerms(student)
       if (!this.closed) this.setData({ busy: false })
     }
   },

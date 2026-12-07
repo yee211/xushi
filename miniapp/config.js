@@ -10,7 +10,7 @@ const platform = typeof wx !== 'undefined' && wx.getDeviceInfo
 const envVersion = (() => {
   try { return (wx.getAccountInfoSync().miniProgram || {}).envVersion || 'release' } catch (_) { return 'release' }
 })()
-const apiBaseUrl = envVersion === 'develop' ? DEV_API_BASE_URL : PROD_API_BASE_URL
+const apiBaseUrl = envVersion === 'develop' && platform === 'devtools' ? DEV_API_BASE_URL : PROD_API_BASE_URL
 
 module.exports = {
   apiBaseUrl,
