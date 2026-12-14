@@ -14,7 +14,8 @@ def test_redis_account_budget_uses_atomic_expiring_slot(monkeypatch):
     class Redis:
         def set(self, key, value, **kwargs):
             assert key == 'xushi:academic:upstream-slot'
-            assert kwargs == {'nx': True, 'px': 1000}
+            assert kwargs == {'nx': True, 'px': limiter.SLOT_MS}
+            assert limiter.SLOT_MS == 300
             return True
     monkeypatch.setattr(limiter, 'get_redis', lambda: Redis())
     acquire(time.monotonic()+1)

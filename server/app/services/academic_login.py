@@ -24,7 +24,7 @@ PROFILE = DIRECTORY / "managed-browser-profile"
 BROWSER_SESSION = DIRECTORY / "browser-session.enc"
 MAINTENANCE = DIRECTORY / "maintenance.json"
 SCHOOL_LOGIN = "https://tls.ccsut.cn/admin/login"
-SCHOOL_HOME = "https://tls.ccsut.cn/admin/?loginType=1"
+SCHOOL_HOME = "https://tls.ccsut.cn/admin"
 GATEWAY_RECOVERY_SECONDS = 20
 GATEWAY_TIMEOUT_SECONDS = 60
 LANDING_SETTLE_SECONDS = 3
@@ -586,6 +586,20 @@ def continue_school_login(page):
     return True
 
 
+def _timetable_ready(page):
+    return bool(
+        (page.locator("#xm").count() and page.locator(".list_sslct").count())
+        or (page.locator("#xnxq").count() and page.locator("#xhid").count())
+    )
+
+
+def _is_student_access_denied(page):
+    try:
+        return page.evaluate("() => (document.body && document.body.innerText || '').trim()") == "Student Access Denied"
+    except Exception:
+        return False
+
+
 def _has_school_account_cookie(context, worker):
     try:
         cookies = context.cookies([worker.ENTRY])
@@ -693,8 +707,7 @@ def run(job, visible=False):
                             timetable_redirects = 0
                     with _lock:
                         _state.update(page_host=location.hostname, page_path=current_path)
-                    if (location.hostname == "tls.ccsut.cn" and page.locator("#xm").count()
-                            and page.locator(".list_sslct").count()):
+                    if location.hostname == "tls.ccsut.cn" and _timetable_ready(page):
                         if not ready or time.monotonic() >= next_check:
                             _verify_and_mark_connected(context, page, worker, saved.get("account", ""))
                             portal_attempts = 0
@@ -740,6 +753,12 @@ def run(job, visible=False):
                             update("error", f"教务系统页面加载超时（{current_path}），正在等待自动恢复；尚未确认查询连接失效",
                                    diagnostic=True, error_type=error_type, page_path=current_path)
                             break
+                        if (not visible and not gateway_recovered and current_path != entry_path
+                                and _is_student_access_denied(page)):
+                            gateway_recovered = True
+                            update("continuing", "正在切换至学生端课表页面验证连接")
+                            page.goto(worker.ENTRY, wait_until="domcontentloaded", timeout=30000)
+                            continue
                         if (not visible and not gateway_recovered and current_path == "/admin"
                                 and now - gateway_since >= GATEWAY_RECOVERY_SECONDS):
                             gateway_recovered = True

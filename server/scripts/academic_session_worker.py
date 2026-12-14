@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.services.academic import ROOT, CcsutClient, connection_headers, save_connection
 
-ENTRY = "https://tls.ccsut.cn/admin/jwxtgld/kbcx/xskblist"
+ENTRY = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
 PROFILE = ROOT / "data" / "academic" / "browser-profile"
 STATUS = ROOT / "data" / "academic" / "browser-status.json"
 
@@ -37,9 +37,10 @@ def wait_for_school(page, seconds):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
-            if (urlsplit(page.url).hostname == "tls.ccsut.cn"
-                    and page.locator("#xm").count()
-                    and page.locator(".list_sslct").count()):
+            if urlsplit(page.url).hostname == "tls.ccsut.cn" and (
+                (page.locator("#xm").count() and page.locator(".list_sslct").count())
+                or (page.locator("#xnxq").count() and page.locator("#xhid").count())
+            ):
                 return True
         except Exception:
             pass

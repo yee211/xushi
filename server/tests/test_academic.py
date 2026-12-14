@@ -468,3 +468,43 @@ def test_print_report_wrapped_week_expression_skips_weekly_queries():
     assert result['completeness'] == 'semester_report'
     assert result['courses'][0]['weeks'] == [1, 2]
     assert len(requests) == 3
+
+
+def test_student_access_denied_report_falls_back_to_weekly_without_warning():
+    def handler(request):
+        if request.url.path.endswith("getReportUrl"):
+            return httpx.Response(400, text="Student Access Denied")
+        return timetable_handler(request)
+    with client(handler) as c:
+        result = c.schedule("student123", "2026-2027-1")
+    assert result["complete"] and result["completeness"] == "weekly_verified"
+    assert result["completed_weeks"] == [1, 2]
+    assert result["warnings"] == []
+    assert "report_matched" not in result
+    assert len(result["courses"]) == 1
+
+
+def test_grades_falls_back_to_student_session_check_when_admin_page_denied(monkeypatch):
+    from app.services import academic_directory
+    monkeypatch.setattr(academic_directory, "grades", lambda: {"grades": ["2026", "2025", "2024"]})
+    def handler(request):
+        if request.url.path == "/admin/jwxtgld/kbcx/xskblist":
+            return httpx.Response(400, text="Student Access Denied")
+        if request.url.path == "/admin/xsd/pkgl/xskb/queryKbForXsd":
+            return httpx.Response(200, text='<input id="xnxq"><script>sdpkkbList</script>')
+        raise AssertionError(request.url.path)
+    with client(handler) as c:
+        assert c.grades() == ["2026", "2025", "2024"]
+
+
+def test_student_session_fallback_still_detects_expired_cookie():
+    def handler(request):
+        if request.url.path == "/admin/jwxtgld/kbcx/xskblist":
+            return httpx.Response(400, text="Student Access Denied")
+        if request.url.path == "/admin/xsd/pkgl/xskb/queryKbForXsd":
+            return httpx.Response(303, headers={"location": "/admin/login"})
+        raise AssertionError(request.url.path)
+    with client(handler) as c:
+        with pytest.raises(academic.AcademicError) as error:
+            c.grades()
+    assert error.value.code == "connection_expired"

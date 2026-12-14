@@ -1143,3 +1143,46 @@ def test_slider_capture_clips_tianai_captcha_as_jpeg_and_maps_pointer_coords(sch
     assert login._pointer_coords(school_page, 0.5, 0.5) == (560.0, 330.0)
     assert login.current_frame(after=version) == (None, "", version)
     assert "frame_box" not in login.status()
+
+
+def test_student_denied_home_switches_immediately_to_student_timetable(school_page, monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    requests, exported = [], []
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+
+    def route_school(route):
+        requests.append(route.request.url)
+        if route.request.url == entry:
+            route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            route.fulfill(status=400, body="Student Access Denied", content_type="text/plain")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *args, **kwargs: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    def export(*args):
+        exported.append(args[1].url)
+        login._commands.put(("stop", ""))
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "PROFILE", tmp_path / "managed-browser-profile")
+    monkeypatch.setattr(login, "credentials", lambda: {})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=export))
+    timeout = threading.Timer(8, lambda: login._commands.put(("stop", "")))
+    timeout.start()
+    try:
+        login.run("job")
+    finally:
+        timeout.cancel()
+    assert requests == [login.SCHOOL_HOME, entry]
+    assert exported == [entry]

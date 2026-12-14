@@ -187,6 +187,14 @@ class CcsutClient:
                         if response.status_code in (301, 302, 303, 307, 308, 401, 403):
                             raise AcademicError("connection_expired", "学校登录已过期或无查询权限，请管理员重新连接", 409)
                         if response.status_code != 200:
+                            body = b""
+                            if response.status_code == 400:
+                                async for chunk in response.aiter_bytes():
+                                    body += chunk
+                                    if len(body) >= 512:
+                                        break
+                            if b"Student Access Denied" in body:
+                                raise AcademicError("student_access_denied", "学校教务系统当前限制学生账号访问此接口", 403)
                             raise AcademicError("upstream_failed", "学校教务系统暂时无法响应")
                         chunks, size = [], 0
                         async for chunk in response.aiter_bytes():
@@ -216,8 +224,29 @@ class CcsutClient:
             raise AcademicError("upstream_denied", "教务未允许本次查询或学期尚未发布", 409)
         return data
 
+    def _verify_student_session(self):
+        html = self.request("GET", "/admin/xsd/pkgl/xskb/queryKbForXsd")
+        if "sdpkkbList" not in html and 'id="xnxq"' not in html and "id='xnxq'" not in html:
+            raise AcademicError("connection_expired", "学校登录已过期，请管理员重新连接", 409)
+        from . import academic_directory
+        try:
+            local = academic_directory.grades()
+        except Exception:
+            local = None
+        if local and local.get("grades"):
+            return list(local["grades"])
+        restored = _restore("grades", "all")
+        if isinstance(restored, list) and restored:
+            return restored
+        return []
+
     def grades(self):
-        soup = BeautifulSoup(self.request("GET", "/admin/jwxtgld/kbcx/xskblist"), "html.parser")
+        try:
+            soup = BeautifulSoup(self.request("GET", "/admin/jwxtgld/kbcx/xskblist"), "html.parser")
+        except AcademicError as error:
+            if error.code != "student_access_denied":
+                raise
+            return self._verify_student_session()
         values = [a.get_text(strip=True) for a in soup.select(".list_sslct a")]
         grades = [v for v in values if re.fullmatch(r"20\d{2}", v)]
         if not grades:
@@ -312,17 +341,24 @@ class CcsutClient:
             end = max(finish for _, _, finish in entries).isoformat()
         except (KeyError, TypeError, ValueError) as error:
             raise AcademicError("calendar_invalid", "校历周次格式异常") from error
-        url_data = self.json("GET", "/admin/pkgl/xskb/getReportUrl",
-                             params={"id": sid, "xnxq": term, "ydd": "1", "mbzc": "", "from": "1"})
+        report_available = True
         try:
-            html = self.request("GET", url_data["data"]["url"])
-        except (KeyError, TypeError) as error:
-            raise AcademicError("report_invalid", "学校未返回有效报表地址") from error
-        try:
-            parsed = parse_report(html, term)
+            url_data = self.json("GET", "/admin/pkgl/xskb/getReportUrl",
+                                 params={"id": sid, "xnxq": term, "ydd": "1", "mbzc": "", "from": "1"})
+            try:
+                html = self.request("GET", url_data["data"]["url"])
+            except (KeyError, TypeError) as error:
+                raise AcademicError("report_invalid", "学校未返回有效报表地址") from error
+            try:
+                parsed = parse_report(html, term)
+            except AcademicError as error:
+                if error.code not in ("report_invalid", "report_paged"):
+                    raise
+                parsed = {"name": "长沙工业学院教务课表", "term": term, "courses": [], "notes": []}
         except AcademicError as error:
-            if error.code not in ("report_invalid", "report_paged"):
+            if error.code != "student_access_denied":
                 raise
+            report_available = False
             parsed = {"name": "长沙工业学院教务课表", "term": term, "courses": [], "notes": []}
         # A fully parsed semester matrix is usable without a pagination marker.
         # The parser rejects explicit pagination and unrecognised course cells.
@@ -373,13 +409,14 @@ class CcsutClient:
                     for week in c["weeks"]}
         if parsed["courses"] and not authoritative:
             raise AcademicError("schedule_mismatch", "报表有课程但逐周接口为空，未发布不完整查询结果")
-        matched = slots(parsed["courses"]) == slots(authoritative)
+        matched = slots(parsed["courses"]) == slots(authoritative) if report_available else None
         parsed["courses"] = authoritative
-        parsed["report_matched"] = matched
+        if matched is not None:
+            parsed["report_matched"] = matched
         parsed.update(start_date=start, end_date=end, section_times=data.get("jcsjszList") or [],
                       fetched_at=_now(), source="ccsut_verified", complete=True,
                       completeness="weekly_verified", expected_weeks=expected, completed_weeks=completed,
-                      warnings=[] if matched else ["报表与逐周数据有差异，已采用完整逐周数据。"])
+                      warnings=[] if (not report_available or matched) else ["报表与逐周数据有差异，已采用完整逐周数据。"])
         return parsed
 
 
