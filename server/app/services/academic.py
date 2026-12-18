@@ -151,6 +151,14 @@ def parse_report(html, term):
         raise AcademicError("report_invalid", str(error)) from error
 
 
+def _notify_session_expired():
+    try:
+        from . import academic_login
+        academic_login.trigger_recheck()
+    except Exception:
+        pass
+
+
 class CcsutClient:
     def __init__(self, headers=None, transport=None):
         self.deadline = time.monotonic() + academic_runtime.remaining(60)
@@ -185,6 +193,7 @@ class CcsutClient:
                 async with asyncio.timeout(remaining):
                     async with self.client.stream(method, url, timeout=min(20, remaining), **kwargs) as response:
                         if response.status_code in (301, 302, 303, 307, 308, 401, 403):
+                            _notify_session_expired()
                             raise AcademicError("connection_expired", "学校登录已过期或无查询权限，请管理员重新连接", 409)
                         if response.status_code != 200:
                             body = b""
@@ -212,6 +221,7 @@ class CcsutClient:
         except (httpx.HTTPError, UnicodeError) as error:
             raise AcademicError("upstream_failed", "学校教务连接失败，请稍后重试") from error
         if "统一身份认证" in content or "扫码登录" in content:
+            _notify_session_expired()
             raise AcademicError("connection_expired", "学校登录已过期，请管理员重新连接", 409)
         return content
 
@@ -227,6 +237,7 @@ class CcsutClient:
     def _verify_student_session(self):
         html = self.request("GET", "/admin/xsd/pkgl/xskb/queryKbForXsd")
         if "sdpkkbList" not in html and 'id="xnxq"' not in html and "id='xnxq'" not in html:
+            _notify_session_expired()
             raise AcademicError("connection_expired", "学校登录已过期，请管理员重新连接", 409)
         from . import academic_directory
         try:

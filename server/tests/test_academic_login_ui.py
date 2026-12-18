@@ -186,3 +186,84 @@ def test_frame_failure_does_not_show_raw_error_and_keeps_method_selection():
         page.wait_for_function("document.querySelector('#schoolMaintenanceTag').textContent === '正在登录'")
         assert page.locator("#schoolLoginMethod").input_value() == "wechat"
         browser.close()
+
+
+def test_admin_can_save_password_credentials_and_use_password_login():
+    playwright = pytest.importorskip("playwright.sync_api")
+    admin = Path(__file__).parents[1] / "admin"
+    source = (admin / "admin.js").read_text(encoding="utf-8")
+    function = source[source.index("async function loadAcademicConnection()"):source.index("let academicSyncTimer")]
+    current = {"state": "not_started", "message": "尚未启动学校登录", "saved": False, "has_password": False,
+               "account": "", "running": False, "maintenance_enabled": False,
+               "job_id": "", "login_method": "sms", "diagnostic": False}
+    saved_payloads = []
+    commands = []
+
+    def route_api(route):
+        path = route.request.url.split("admin.test")[-1]
+        if path.endswith("/academic/connection"):
+            result = {"connected": False, "message": "请登录", "browser": {}, "grades": []}
+        elif path.endswith("/academic/mail"):
+            result = {}
+        elif path.endswith("/login/credentials"):
+            payload = route.request.post_data_json
+            saved_payloads.append(payload)
+            current.update(saved=True, account=payload["account"], has_password=bool(payload.get("password")))
+            result = current
+        elif path.endswith("/login/start"):
+            payload = route.request.post_data_json
+            commands.append({"start": payload["method"]})
+            current.update(running=True, job_id="pwd-job", state="waiting_password",
+                           login_method=payload["method"], message="请输入学校登录密码")
+            result = current
+        elif path.endswith("/login/command"):
+            payload = route.request.post_data_json
+            commands.append(payload)
+            if payload["action"] == "submit_password":
+                current.update(state="submitting", message="正在验证账号密码")
+            result = current
+        else:
+            result = current
+        route.fulfill(body=json.dumps(result), content_type="application/json")
+
+    with playwright.sync_playwright() as engine:
+        browser = engine.chromium.launch(headless=True)
+        page = browser.new_page(viewport={"width": 1200, "height": 900})
+        page.route("https://admin.test/**", route_api)
+        page.goto("https://admin.test/")
+        page.set_content('<meta charset="utf-8"><main id="academicPage"></main>')
+        prefix = """
+        const $ = id => document.getElementById(id);
+        const state = {page: 'academic', token: 'test'};
+        const esc = s => String(s || '').replace(/[&<>"]/g, '');
+        const timeText = s => s || '-';
+        const toast = () => {};
+        let academicLoginTimer; let academicLoginCleanup = () => {};
+        async function api(path, options={}) {
+          const r=await fetch('/api/admin'+path,{...options,headers:{'Content-Type':'application/json'}});
+          if (!r.ok) throw new Error('请求失败');
+          return r.json();
+        }
+        """
+        page.add_script_tag(content=prefix + function)
+        page.evaluate("loadAcademicConnection()")
+
+        page.locator("#schoolAccount").fill("2023123456")
+        page.locator("#schoolPassword").fill("Secret!234")
+        page.locator("#schoolCredentialsForm button[type=submit]").click()
+        page.wait_for_function("document.querySelector('#schoolCredentialsSummary').textContent.includes('账号与密码已加密保存')")
+        assert saved_payloads == [{"account": "2023123456", "password": "Secret!234", "clear_password": False}]
+        assert page.locator("#schoolPassword").input_value() == ""
+        assert page.locator("#schoolLoginMethod").input_value() == "password"
+        assert not page.locator("#schoolClearPasswordRow").is_hidden()
+
+        page.locator("#schoolLoginStart").click()
+        page.wait_for_function("!document.querySelector('#schoolPasswordPanel').hidden")
+        assert page.locator("#schoolCodePanel").is_hidden()
+        assert commands == [{"start": "password"}]
+
+        page.locator("#schoolOneTimePassword").fill("Updated!567")
+        page.locator("#schoolPasswordForm button[type=submit]").click()
+        page.wait_for_function("document.querySelector('#schoolOneTimePassword').value === ''")
+        assert commands[-1] == {"job_id": "pwd-job", "action": "submit_password", "code": "Updated!567"}
+        browser.close()

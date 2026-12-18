@@ -839,16 +839,19 @@ async function loadAcademicConnection() {
       <span id="schoolMaintenanceTag" class="tag">检查维护状态</span>
       <p id="schoolLoginStatus" class="academic-status-text">${esc(login.message)}</p>
       <p id="schoolMaintenanceSummary" class="meta"></p>
-      <p id="schoolCredentialsSummary" class="meta">${login.saved ? '手机号已加密保存 · ' + esc(login.account || '') : '保存学校绑定手机号后发起验证码登录。'}</p>
+      <p id="schoolCredentialsSummary" class="meta">${login.saved ? (login.has_password ? '账号与密码已加密保存 · ' : '账号已加密保存（未存密码）· ') + esc(login.account || '') : '保存学校账号与密码后可自动登录，或仅保存手机号用于短信验证码登录。'}</p>
     </div>
-    <form id="schoolCredentialsForm" class="academic-form">
+    <form id="schoolCredentialsForm" class="academic-form" autocomplete="off">
       <div class="form-row-2">
-        <label>学校绑定手机号<input id="schoolAccount" type="tel" autocomplete="tel" inputmode="numeric" pattern="1[0-9]{10}" maxlength="11" required value="${esc(login.account || '')}" placeholder="11 位手机号"></label>
+        <label>学校账号（学号 / 手机号）<input id="schoolAccount" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="64" required value="${esc(login.account || '')}" placeholder="学号/用户名或 11 位手机号"></label>
+        <label>登录密码 <small class="meta">（账户密码登录用，可选）</small><input id="schoolPassword" type="text" class="secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" maxlength="128" placeholder="${login.has_password ? '已加密保存；留空保留原密码' : '填密码支持账户密码自动登录'}"></label>
       </div>
-      <button class="save academic-btn-save" type="submit">保存手机号</button>
+      <label id="schoolClearPasswordRow" class="checkbox-row mt-8" ${login.has_password ? '' : 'hidden'}><input id="schoolClearPassword" type="checkbox"> <span>清除已保存的登录密码</span></label>
+      <button class="save academic-btn-save" type="submit">保存账号凭据</button>
     </form>
     <label>登录方式
       <select id="schoolLoginMethod">
+        <option value="password">账户密码登录（免验证码）</option>
         <option value="sms">短信验证码登录</option>
         <option value="wechat">微信扫码登录</option>
       </select>
@@ -856,7 +859,7 @@ async function loadAcademicConnection() {
     <div class="academic-actions-bar">
       <button id="schoolLoginStart" class="btn-primary" ${!login.saved || login.running ? 'disabled' : ''}>启动维护 / 登录</button>
       <button id="schoolLoginStop" class="btn-warning" ${!login.running && !login.maintenance_enabled ? 'disabled' : ''}>停止维护</button>
-      <button id="schoolDeleteCredentials" class="btn-danger" ${!login.saved || login.running ? 'disabled' : ''}>删除手机号</button>
+      <button id="schoolDeleteCredentials" class="btn-danger" ${!login.saved || login.running ? 'disabled' : ''}>删除凭据</button>
     </div>
     <div id="schoolCodePanel" class="school-code-box" ${['ready_for_code', 'waiting_code'].includes(login.state) ? '' : 'hidden'}>
       <div class="code-header">
@@ -868,6 +871,15 @@ async function loadAcademicConnection() {
         <button type="submit" class="save">提交验证码并登录</button>
       </form>
     </div>
+    <div id="schoolPasswordPanel" class="school-code-box" ${login.state === 'waiting_password' ? '' : 'hidden'}>
+      <div class="code-header">
+        <span id="schoolPasswordTip" class="code-tip" role="status">请输入学校登录密码完成登录</span>
+      </div>
+      <form id="schoolPasswordForm" class="code-form" autocomplete="off">
+        <input id="schoolOneTimePassword" type="text" class="secret-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" maxlength="128" placeholder="${login.has_password ? '输入新密码，或留空用已保存密码重试' : '输入学校登录密码'}">
+        <button type="submit" class="save">提交密码并登录</button>
+      </form>
+    </div>
     <div id="schoolInteraction" class="school-code-box" hidden>
       <p id="schoolInteractionTip" role="status"></p>
       <button id="schoolRefreshQr" class="ghost" hidden>刷新二维码</button>
@@ -877,7 +889,7 @@ async function loadAcademicConnection() {
     <p id="schoolLoginRemaining" class="meta"></p>
     <p id="schoolQueryStatus" class="meta"></p>
     <p id="schoolLoginError" class="error"></p><div id="schoolDiagnostic" hidden><p class="meta">学校登录页面（输入内容已隐藏）</p><img id="schoolDiagnosticImage" style="max-width:100%;border-radius:12px" alt="学校当前登录页面"></div>
-    <p class="meta school-notice">选择短信验证码或微信扫码后启动登录。短信遇到安全验证时，请在学校画面中手动拖动滑块；微信扫码需在手机确认，二维码过期可刷新。请使用预期的学校账号。已有会话可恢复时，无需重新登录。停止维护会保留现有查询会话，后续失效时需重新登录。</p>
+    <p class="meta school-notice">支持账户密码登录（免验证码，保存密码后可自动登录与掉线自动恢复）、短信验证码登录及微信扫码登录。如遇学校安全验证，可在下方画面手动拖动滑块。已有会话可恢复时，无需重新登录。停止维护会保留现有查询会话，后续失效时需重新登录。</p>
   </div>
   <div class="glass panel academic-card">
     <h2>QQ 邮件通知</h2>
@@ -911,7 +923,7 @@ async function loadAcademicConnection() {
     </div>
   </details>`
   let latest = login
-  $('schoolLoginMethod').value = login.login_method || 'sms'
+  $('schoolLoginMethod').value = login.login_method || (login.has_password ? 'password' : 'sms')
   let interactionUrl = null
   let interactionVersion = null
   let gesture = null
@@ -1027,7 +1039,7 @@ async function loadAcademicConnection() {
       $('schoolLoginStatus').classList.toggle('good', latest.state === 'connected')
       if (latest.state === 'connected' && previousState !== 'connected') toast('学校账号连接成功，自动维护已启动')
       if (latest.state === 'needs_login' && previousState !== 'needs_login') toast('学校连接需要人工登录，请重新发起登录')
-      const maintenanceLabels = { connected: '正常维护', retrying: '等待自动重试', recovering: '正在恢复', checking: '正在验证', needs_login: '等待人工登录', ready_for_code: '等待获取验证码', waiting_code: '等待输入验证码', manual_waiting: '等待人工登录', waiting_qr: '等待微信扫码', security_verification: '等待安全验证', sending_code: '确认短信发送中', sms_unconfirmed: '短信发送未确认', stopped: '已停止', not_started: '未启动', error: '维护异常' }
+      const maintenanceLabels = { connected: '正常维护', retrying: '等待自动重试', recovering: '正在恢复', checking: '正在验证', needs_login: '等待人工登录', ready_for_code: '等待获取验证码', waiting_code: '等待输入验证码', waiting_password: '等待输入密码', manual_waiting: '等待人工登录', waiting_qr: '等待微信扫码', security_verification: '等待安全验证', sending_code: '确认短信发送中', sms_unconfirmed: '短信发送未确认', stopped: '已停止', not_started: '未启动', error: '维护异常' }
       $('schoolMaintenanceTag').textContent = maintenanceLabels[latest.state] || '正在登录'
       $('schoolMaintenanceTag').className = 'tag ' + (latest.state === 'connected' ? 'good' : ['needs_login', 'error'].includes(latest.state) ? 'bad' : 'processing')
       $('schoolMaintenanceSummary').textContent = `${latest.maintenance_enabled ? '已启用重启自动恢复' : '自动维护未启用'} · 最近验证成功：${timeText(latest.last_verified_at)}${latest.next_retry_at ? ' · 下次重试：' + timeText(latest.next_retry_at) : ''}${latest.error_type ? ' · 异常类型：' + latest.error_type : ''}`
@@ -1064,20 +1076,33 @@ async function loadAcademicConnection() {
       } else if (latest.frame_version && latest.frame_version !== interactionVersion) {
         await fetchInteractionFrame(latest.job_id, latest.frame_version)
       }
-      const canSwitch = ['ready_for_code', 'waiting_code', 'waiting_qr', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
+      const canSwitch = ['ready_for_code', 'waiting_code', 'waiting_qr', 'waiting_password', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
       $('schoolLoginMethod').disabled = actionPending || (latest.running && !canSwitch)
       if (latest.running && latest.login_method && latest.state !== 'processing') $('schoolLoginMethod').value = latest.login_method
       $('schoolLoginRemaining').textContent = latest.login_remaining_seconds > 0 && latest.running && latest.state !== 'connected' ? '本轮剩余约 ' + Math.ceil(latest.login_remaining_seconds / 60) + ' 分钟（操作后延长）' : ''
       $('schoolLoginStatus').textContent = latest.message + (latest.page_host ? ' · 当前页面：' + latest.page_host : '') + (latest.checked_at ? ' · ' + new Date(latest.checked_at).toLocaleString('zh-CN') : '')
-      $('schoolCredentialsSummary').textContent = latest.saved ? '手机号已加密保存 · ' + (latest.account || '') : '保存学校绑定手机号后发起验证码登录。'
+      $('schoolCredentialsSummary').textContent = latest.saved
+        ? (latest.has_password ? '账号与密码已加密保存 · ' : '账号已加密保存（未存密码）· ') + (latest.account || '')
+        : '保存学校账号与密码后可自动登录，或仅保存手机号用于短信验证码登录。'
+      $('schoolPassword').placeholder = latest.has_password ? '已加密保存；留空保留原密码' : '填密码支持账户密码自动登录'
+      $('schoolClearPasswordRow').hidden = !latest.has_password
+      if (!latest.has_password) $('schoolClearPassword').checked = false
+      $('schoolClearPassword').disabled = latest.running
       $('schoolCodeForm').querySelector('button').disabled = actionPending || !['waiting_code', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
       const codeReady = ['ready_for_code', 'waiting_code', 'sms_unconfirmed'].includes(latest.state)
       const codeVisible = (latest.login_method || $('schoolLoginMethod').value) === 'sms' && (codeReady || (!latest.visible && latest.running && ['starting', 'checking', 'recovering', 'retrying', 'processing', 'submitting', 'continuing', 'sending_code'].includes(latest.state)))
       $('schoolCodePanel').hidden = !codeVisible
       $('schoolCodeTip').textContent = ['sms_unconfirmed', 'sending_code'].includes(latest.state) ? '正在确认短信发送；如手机已收到验证码，可直接输入并提交' : codeReady ? '通过学校绑定手机号接收短信验证码' : '正在准备学校登录，请稍候…'
       $('schoolCodeForm').hidden = !codeReady && !['processing', 'submitting', 'sending_code'].includes(latest.state)
+      const pwdVisible = (latest.login_method || $('schoolLoginMethod').value) === 'password' && latest.running && latest.state === 'waiting_password'
+      $('schoolPasswordPanel').hidden = !pwdVisible
+      $('schoolPasswordForm').querySelector('button').disabled = actionPending || latest.state !== 'waiting_password'
+      $('schoolOneTimePassword').placeholder = latest.has_password ? '输入新密码，或留空用已保存密码重试' : '输入学校登录密码'
       if (revealCodePanel && codeReady) {
         $('schoolCodePanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
+        revealCodePanel = false
+      } else if (revealCodePanel && pwdVisible) {
+        $('schoolPasswordPanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
         revealCodePanel = false
       }
       if (['connected', 'stopped', 'needs_login', 'error'].includes(latest.state)) revealCodePanel = false
@@ -1103,6 +1128,7 @@ async function loadAcademicConnection() {
     $('schoolLoginStart').disabled = true
     $('schoolSendCode').disabled = true
     $('schoolCodeForm').querySelector('button').disabled = true
+    $('schoolPasswordForm').querySelector('button').disabled = true
     $('schoolRefreshQr').disabled = true
     $('schoolLoginMethod').disabled = true
     try {
@@ -1118,7 +1144,8 @@ async function loadAcademicConnection() {
       if (viewAlive()) {
         $('schoolLoginStart').disabled = !latest.saved || latest.running
         $('schoolCodeForm').querySelector('button').disabled = !['waiting_code', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
-        $('schoolLoginMethod').disabled = latest.running && !['ready_for_code', 'waiting_code', 'waiting_qr', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
+        $('schoolPasswordForm').querySelector('button').disabled = latest.state !== 'waiting_password'
+        $('schoolLoginMethod').disabled = latest.running && !['ready_for_code', 'waiting_code', 'waiting_qr', 'waiting_password', 'security_verification', 'sms_unconfirmed', 'sending_code'].includes(latest.state)
         $('schoolRefreshQr').disabled = latest.state !== 'waiting_qr'
         $('schoolSendCode').disabled = !['ready_for_code', 'waiting_code', 'sms_unconfirmed'].includes(latest.state) || latest.resend_seconds > 0
       }
@@ -1127,16 +1154,25 @@ async function loadAcademicConnection() {
   $('schoolCredentialsForm').onsubmit = async event => {
     event.preventDefault()
     const account = $('schoolAccount').value.trim()
-    await loginAction('credentials', { method: 'PUT', body: JSON.stringify({ account }) })
+    const password = $('schoolPassword').value
+    const clear_password = $('schoolClearPassword').checked
+    const ok = await loginAction('credentials', { method: 'PUT', body: JSON.stringify({ account, password, clear_password }) })
+    if (ok && viewAlive()) {
+      $('schoolPassword').value = ''
+      $('schoolClearPassword').checked = false
+      if (password && !latest.running) $('schoolLoginMethod').value = 'password'
+    }
   }
   $('schoolLoginStart').onclick = async () => {
     revealCodePanel = true
-    $('schoolCodePanel').hidden = $('schoolLoginMethod').value !== 'sms'
+    const method = $('schoolLoginMethod').value
+    $('schoolCodePanel').hidden = method !== 'sms'
+    $('schoolPasswordPanel').hidden = true
     $('schoolCodeForm').hidden = true
     $('schoolSendCode').disabled = true
     $('schoolCodeTip').textContent = '正在启动学校登录，请稍候…'
-    $('schoolCodePanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
-    if (!await loginAction('start', { method: 'POST', body: JSON.stringify({ method: $('schoolLoginMethod').value }) })) {
+    if (method === 'sms') $('schoolCodePanel').scrollIntoView({ behavior: 'smooth', block: 'center' })
+    if (!await loginAction('start', { method: 'POST', body: JSON.stringify({ method }) })) {
       revealCodePanel = false
       $('schoolCodePanel').hidden = true
     }
@@ -1148,7 +1184,8 @@ async function loadAcademicConnection() {
   $('schoolLoginMethod').onchange = async () => {
     if (!latest.running) return
     const method = $('schoolLoginMethod').value
-    await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'switch_' + method }) })
+    const ok = await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'switch_' + method }) })
+    if (!ok && viewAlive() && latest.login_method) $('schoolLoginMethod').value = latest.login_method
   }
   $('schoolRefreshQr').onclick = () => loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'refresh_qr' }) })
   const verificationImage = $('schoolInteractionImage')
@@ -1216,6 +1253,13 @@ async function loadAcademicConnection() {
     const accepted = await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'submit_code', code }) })
     if (accepted && viewAlive() && $('schoolCode').value.trim() === code) $('schoolCode').value = ''
 
+  }
+  $('schoolPasswordForm').onsubmit = async event => {
+    event.preventDefault()
+    const pwd = $('schoolOneTimePassword').value
+    if (!pwd && !latest.has_password) { $('schoolLoginError').textContent = '请输入学校登录密码'; return }
+    const accepted = await loginAction('command', { method: 'POST', body: JSON.stringify({ job_id: latest.job_id, action: 'submit_password', code: pwd }) })
+    if (accepted && viewAlive() && $('schoolOneTimePassword').value === pwd) $('schoolOneTimePassword').value = ''
   }
   await refreshLogin()
   $('academicConnectionForm').onsubmit = async event => {

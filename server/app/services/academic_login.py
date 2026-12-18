@@ -25,6 +25,9 @@ BROWSER_SESSION = DIRECTORY / "browser-session.enc"
 MAINTENANCE = DIRECTORY / "maintenance.json"
 SCHOOL_LOGIN = "https://tls.ccsut.cn/admin/login"
 SCHOOL_HOME = "https://tls.ccsut.cn/admin"
+PHONE_RE = re.compile(r"^1[0-9]{10}$")
+ACCOUNT_RE = re.compile(r"^[A-Za-z0-9_.@-]{2,64}$")
+LOGIN_METHODS = {"sms", "wechat", "password"}
 GATEWAY_RECOVERY_SECONDS = 20
 GATEWAY_TIMEOUT_SECONDS = 60
 LANDING_SETTLE_SECONDS = 3
@@ -37,6 +40,8 @@ _stop_event = threading.Event()
 _state = {"state": "not_started", "message": "尚未启动学校登录"}
 _frame_bytes = b""
 _frame_media_type = "image/png"
+_last_recheck_trigger = 0.0
+RECHECK_COOLDOWN_SECONDS = 60
 
 
 def maintenance_settings():
@@ -95,9 +100,9 @@ def resume():
         return
     try:
         method = maintenance_settings().get("login_method")
-        start(automatic=True, method=method if method in {"sms", "wechat"} else "sms")
+        start(automatic=True, method=method if method in LOGIN_METHODS else "sms")
     except (AcademicError, OSError) as error:
-        update("needs_login", "无法自动恢复，请检查浏览器依赖和学校手机号后重新发起维护",
+        update("needs_login", "无法自动恢复，请检查浏览器依赖和学校账号凭据后重新发起维护",
                error_type=getattr(error, "code", type(error).__name__))
 
 
@@ -108,23 +113,41 @@ def shutdown():
         thread.join(timeout=60)
 
 
-def save_credentials(account):
+def save_credentials(account, password=None, *, clear_password=False):
     with _lock:
-        account = account.strip()
-        if not re.fullmatch(r"1[0-9]{10}", account):
-            raise AcademicError("credentials_invalid", "请输入学校绑定的 11 位手机号", 422)
+        account = (account or "").strip()
+        if password is not None:
+            if not isinstance(password, str) or len(password) > 128 or "\r" in password or "\n" in password:
+                raise AcademicError("credentials_invalid", "学校密码格式无效", 422)
         try:
-            changed = credentials()["account"] != account
+            existing = credentials()
         except AcademicError:
-            changed = True
+            existing = {}
+        changed = existing.get("account") != account
+        if password:
+            final_password = password
+        elif clear_password or changed:
+            final_password = ""
+        else:
+            final_password = existing.get("password", "")
+        if final_password:
+            if not ACCOUNT_RE.fullmatch(account):
+                raise AcademicError("credentials_invalid", "请输入有效的学校账号（学号、用户名或手机号）", 422)
+        elif not PHONE_RE.fullmatch(account):
+            raise AcademicError("credentials_invalid", "未填写密码时，请输入学校绑定的 11 位手机号（或填写密码保存学校账号）", 422)
         if changed:
             if _thread and _thread.is_alive():
-                raise AcademicError("login_running", "请先停止登录维护，再更换手机号", 409)
+                raise AcademicError("login_running", "请先停止登录维护，再更换学校账号", 409)
             clear_login_state()
             save_maintenance(last_verified_at=None)
             _state.pop("last_verified_at", None)
+        elif _thread and _thread.is_alive():
+            raise AcademicError("login_running", "请先停止登录维护，再修改学校凭据", 409)
+        payload = {"account": account}
+        if final_password:
+            payload["password"] = final_password
         cipher = AES.new(_key(), AES.MODE_GCM, nonce=os.urandom(12))
-        raw, tag = cipher.encrypt_and_digest(json.dumps({"account": account}).encode())
+        raw, tag = cipher.encrypt_and_digest(json.dumps(payload).encode())
         DIRECTORY.mkdir(parents=True, exist_ok=True)
         temporary = CREDENTIALS.with_name("credentials-" + secrets.token_hex(8) + ".tmp")
         temporary.write_bytes(cipher.nonce + tag + raw)
@@ -138,9 +161,12 @@ def credentials():
         raw = CREDENTIALS.read_bytes()
         cipher = AES.new(_key(), AES.MODE_GCM, nonce=raw[:12])
         saved = json.loads(cipher.decrypt_and_verify(raw[28:], raw[12:28]))
-        return {"account": saved["account"]}
+        result = {"account": saved["account"]}
+        if saved.get("password"):
+            result["password"] = saved["password"]
+        return result
     except Exception as error:
-        raise AcademicError("credentials_unavailable", "请保存学校手机号；密钥变更后需重新保存", 503) from error
+        raise AcademicError("credentials_unavailable", "请保存学校账号凭据；密钥变更后需重新保存", 503) from error
 
 
 
@@ -187,7 +213,7 @@ def update(state, message, **details):
                 or (state == "retrying" and details.get("retry_attempt", 0) >= 6)):
             academic_mail.connection_event("maintenance_error")
         elif settings.get("enabled") and (state == "needs_login" or
-                state in {"ready_for_code", "waiting_code", "waiting_qr"} and settings.get("last_verified_at")
+                state in {"ready_for_code", "waiting_code", "waiting_qr", "waiting_password"} and settings.get("last_verified_at")
                 and _state.get("automatic") and not _state.get("user_interacting")):
             academic_mail.connection_event("needs_login")
     except Exception as error:
@@ -206,9 +232,12 @@ def status():
         result["resend_seconds"] = max(0, int(_state.get("resend_after", 0) - time.monotonic() + 0.999))
         result["maintenance_enabled"] = settings.get("enabled") is True
         result["last_verified_at"] = _state.get("last_verified_at") or settings.get("last_verified_at")
+    result["has_password"] = False
     if result["saved"]:
         try:
-            result["account"] = credentials()["account"]
+            saved = credentials()
+            result["account"] = saved["account"]
+            result["has_password"] = bool(saved.get("password"))
         except AcademicError:
             result["message"] = "已保存凭据无法解密，请重新保存"
     result["available"] = importlib.util.find_spec("playwright") is not None
@@ -216,11 +245,13 @@ def status():
 
 
 def start(visible: bool = False, automatic: bool = False, method: str = "sms"):
-    if method not in {"sms", "wechat"}:
-        raise AcademicError("login_method_invalid", "请选择短信或微信扫码登录", 422)
+    if method not in LOGIN_METHODS:
+        raise AcademicError("login_method_invalid", "请选择账户密码、短信或微信扫码登录", 422)
     global _thread, _commands, _stop_event, _frame_bytes, _frame_media_type
     if not visible:
-        credentials()
+        saved = credentials()
+        if method == "sms" and not PHONE_RE.fullmatch(saved["account"]):
+            raise AcademicError("credentials_invalid", "短信验证码登录需要保存 11 位手机号", 422)
     with _lock:
         if _thread and _thread.is_alive():
             return status()
@@ -244,11 +275,12 @@ def command(action, job_id, code=""):
     with _lock:
         if not _thread or not _thread.is_alive() or job_id != _state.get("job_id"):
             raise AcademicError("login_not_running", "登录过程已结束，请重新发起登录", 409)
-        interactive = {"ready_for_code", "waiting_code", "waiting_qr", "security_verification", "sms_unconfirmed", "sending_code"}
+        interactive = {"ready_for_code", "waiting_code", "waiting_qr", "waiting_password", "security_verification", "sms_unconfirmed", "sending_code"}
         allowed = {
             "send_code": {"ready_for_code", "waiting_code", "sms_unconfirmed"},
             "submit_code": {"waiting_code", "sms_unconfirmed", "sending_code"},
-            "switch_sms": interactive, "switch_wechat": interactive,
+            "submit_password": {"waiting_password"},
+            "switch_sms": interactive, "switch_wechat": interactive, "switch_password": interactive,
             "refresh_qr": {"waiting_qr"}, "interact": {"security_verification"},
             "pointer": {"security_verification"}, "stop": set(),
         }
@@ -263,6 +295,23 @@ def command(action, job_id, code=""):
             validate_gesture(code)
         if action == "submit_code" and (not code.strip() or len(code) > 32):
             raise AcademicError("code_invalid", "请输入收到的验证码", 422)
+        if action == "submit_password":
+            if len(code) > 128 or "\r" in code or "\n" in code:
+                raise AcademicError("password_invalid", "请输入有效的学校登录密码", 422)
+            if not code:
+                try:
+                    has_saved_pwd = bool(credentials().get("password"))
+                except AcademicError:
+                    has_saved_pwd = False
+                if not has_saved_pwd:
+                    raise AcademicError("password_invalid", "请输入学校登录密码", 422)
+        if action == "switch_sms":
+            try:
+                saved_account = credentials().get("account", "")
+            except AcademicError:
+                saved_account = ""
+            if saved_account and not PHONE_RE.fullmatch(saved_account):
+                raise AcademicError("credentials_invalid", "短信验证码登录需要保存 11 位手机号，请先停止维护并修改账号", 422)
         if action == "send_code" and time.monotonic() < _state.get("resend_after", 0):
             raise AcademicError("code_rate_limited", "验证码发送间隔为 60 秒，请稍后重试", 429)
         if pointer and pointer["type"] == "move":
@@ -272,8 +321,9 @@ def command(action, job_id, code=""):
                     pending[-1] = (action, code.strip())
                     _state["last_activity"] = time.monotonic()
                     return status()
+        payload_value = code if action == "submit_password" else code.strip()
         try:
-            _commands.put_nowait((action, code.strip()))
+            _commands.put_nowait((action, payload_value))
         except queue.Full as error:
             raise AcademicError("login_busy", "操作繁忙，请稍后重试", 429) from error
         if action not in {"stop", "pointer"}:
@@ -301,6 +351,23 @@ def stop(preserve_enabled=False):
         update("stopped", "已停止学校登录维护", next_retry_at=None, visible=False)
 
 
+def trigger_recheck():
+    """Wake an active connected maintenance loop immediately after an expired query."""
+    global _last_recheck_trigger
+    with _lock:
+        if not _thread or not _thread.is_alive() or _state.get("state") != "connected":
+            return False
+        now = time.monotonic()
+        if now - _last_recheck_trigger < RECHECK_COOLDOWN_SECONDS:
+            return False
+        try:
+            _commands.put_nowait(("recheck", ""))
+        except queue.Full:
+            return False
+        _last_recheck_trigger = now
+        return True
+
+
 def clear_login_state():
     from . import academic
     BROWSER_SESSION.unlink(missing_ok=True)
@@ -320,7 +387,7 @@ def delete_credentials():
         CREDENTIALS.unlink(missing_ok=True)
         clear_login_state()
         save_maintenance(enabled=False, last_verified_at=None)
-        update("not_started", "学校手机号已删除")
+        update("not_started", "学校账号凭据已删除")
 
 
 def school_module():
@@ -470,13 +537,35 @@ def prepare_wechat(page, refresh=False):
 
 
 def select_login(page, account):
-    if status().get("login_method", "sms") == "wechat":
+    method = status().get("login_method", "sms")
+    if method == "wechat":
         return prepare_wechat(page)
+    if method == "password":
+        return prepare_password(page, account)
     return prepare(page, account)
 
 
 def sms_form(page):
     return page.locator("form").filter(has=page.locator('input[formcontrolname="code"]')).filter(visible=True)
+
+
+def password_form(page):
+    return page.locator("form").filter(has=page.locator('input[formcontrolname="password"]')).filter(visible=True)
+
+
+def prepare_password(page, account):
+    if urlsplit(page.url).hostname != "auth.ccsut.cn":
+        return False
+    tab = page.get_by_role("tab", name="密码登录", exact=True)
+    if not tab.count():
+        return False
+    tab.click()
+    form = password_form(page)
+    user_input = form.locator('input[formcontrolname="username"]')
+    user_input.wait_for(state="visible", timeout=10000)
+    if account:
+        user_input.fill(account)
+    return True
 
 
 def prepare(page, account):
@@ -491,7 +580,7 @@ def prepare(page, account):
     return True
 
 
-def page_error(page, include_bridge_errors=True):
+def page_error(page, include_bridge_errors=True, method="sms"):
     messages = page.locator('[role="alert"],.ant-message-notice-content,.ant-form-item-explain-error,.el-message__content,.ivu-message-notice-content,.ivu-form-item-error-tip,.error').all_text_contents()
     text = "；".join(messages)
     try:
@@ -501,14 +590,20 @@ def page_error(page, include_bridge_errors=True):
     except Exception:
         pass
     for label in ("验证码错误", "验证码已过期", "验证码过期", "密码错误", "账号或密码错误", "验证码不能为空",
-                  "用户名或密码错误", "账号不存在", "验证码不正确", "请先获取验证码", "请拖动", "安全验证",
-                  "Captcha is wrong", "Username or Password is invalid", "Login Failed"):
+                  "用户名或密码错误", "账号不存在", "账号已锁定", "账户已锁定", "密码不能为空", "用户名不能为空",
+                  "验证码不正确", "请先获取验证码", "请拖动", "安全验证",
+                  "Captcha is wrong", "Username or Password is invalid", "Bad credentials", "Invalid credentials",
+                  "Account locked", "Login Failed"):
         if label.lower() in text.lower():
             if "captcha" in label.lower():
                 return "验证码错误"
-            if "password" in label.lower() or "username" in label.lower():
+            if any(k in label.lower() for k in ("password", "username", "credentials")):
                 return "账号或密码错误"
+            if "locked" in label.lower():
+                return "账号已锁定，请稍后再试"
             if label == "Login Failed":
+                if method == "password":
+                    return "学校拒绝了本次登录，请检查账号密码或切换登录方式"
                 return "学校拒绝了本次登录，请重新获取验证码后重试"
             return label
     return ""
@@ -517,12 +612,13 @@ def page_error(page, include_bridge_errors=True):
 class LoginSubmission:
     """Read errors only after this attempt receives a response or a new document."""
 
-    def __init__(self, page):
+    def __init__(self, page, method="sms"):
         self.page = page
+        self.method = method
         self.document = page.evaluate("() => performance.timeOrigin")
         self.path = urlsplit(page.url).path
         self.response_finished = False
-        self.previous_error = page_error(page, include_bridge_errors=False)
+        self.previous_error = page_error(page, include_bridge_errors=False, method=method)
         page.on("requestfinished", self._finished)
 
     def _finished(self, request):
@@ -538,10 +634,10 @@ class LoginSubmission:
             # Navigation may replace the execution context between loop ticks.
             return ""
         if document != self.document:
-            return page_error(self.page)
+            return page_error(self.page, method=self.method)
         if self.response_finished:
             # bridgeData belongs to the document's previous login response.
-            error = page_error(self.page, include_bridge_errors=False)
+            error = page_error(self.page, include_bridge_errors=False, method=self.method)
             return error if error != self.previous_error else ""
         return ""
 
@@ -549,8 +645,11 @@ class LoginSubmission:
         self.page.remove_listener("requestfinished", self._finished)
 
 
-def report_login_error(error):
-    if error in {"验证码错误", "验证码不正确", "验证码不能为空"}:
+def report_login_error(error, method=None):
+    current_method = method or status().get("login_method", "sms")
+    if current_method == "password":
+        update("waiting_password", "学校提示：" + error + "，请核对密码后重试或切换登录方式", diagnostic=True)
+    elif error in {"验证码错误", "验证码不正确", "验证码不能为空"}:
         update("waiting_code", "学校提示：" + error + "，请重新输入验证码后提交", diagnostic=True)
     else:
         update("ready_for_code", "学校提示：" + error, diagnostic=True)
@@ -668,11 +767,26 @@ def run(job, visible=False):
                 pointer_at = 0
                 submit_deadline, continued = 0, 0
                 submitted = False
+                password_auto_attempted = False
                 submission = None
                 portal_attempts = 0
                 gateway_since, gateway_recovered = None, False
                 landing_path, landing_since = None, None
                 timetable_redirects = 0
+
+                def submit_password_now(pwd, message):
+                    nonlocal submission, submitted, submit_deadline, continued, password_auto_attempted
+                    form = password_form(page)
+                    form.locator('input[formcontrolname="password"]').fill(pwd)
+                    if submission:
+                        submission.close()
+                    submission = LoginSubmission(page, method="password")
+                    submitted = True
+                    password_auto_attempted = True
+                    submit_deadline, continued = time.monotonic() + 45, 0
+                    update("submitting", message, login_method="password", diagnostic=False)
+                    form.get_by_role("button", name="登录", exact=True).click()
+                    page.wait_for_timeout(800)
                 if visible:
                     update("manual_waiting", "已在桌面弹出浏览器窗口，请在窗口中登录（支持密码/验证码/微信扫码）", visible=True)
                 while True:
@@ -691,6 +805,11 @@ def run(job, visible=False):
                     if ready and time.monotonic() >= next_check:
                         update("checking", "正在检查学校会话")
                         ready = False
+                        submitted = False
+                        continued = 0
+                        if submission:
+                            submission.close()
+                            submission = None
                         deadline = time.monotonic() + 600
                         timetable_redirects = 0
                         landing_path, landing_since = None, None
@@ -709,9 +828,31 @@ def run(job, visible=False):
                         _state.update(page_host=location.hostname, page_path=current_path)
                     if location.hostname == "tls.ccsut.cn" and _timetable_ready(page):
                         if not ready or time.monotonic() >= next_check:
-                            _verify_and_mark_connected(context, page, worker, saved.get("account", ""))
+                            try:
+                                _verify_and_mark_connected(context, page, worker, saved.get("account", ""))
+                            except AcademicError as error:
+                                if (error.code == "connection_expired" and not visible
+                                        and status().get("login_method") == "password"
+                                        and saved.get("password") and not password_auto_attempted):
+                                    ready = False
+                                    submitted = False
+                                    continued = 0
+                                    if submission:
+                                        submission.close()
+                                        submission = None
+                                    deadline = time.monotonic() + 600
+                                    update("recovering", "检测到学校会话已失效，正在使用账号密码自动重新登录")
+                                    context.clear_cookies()
+                                    page.goto(SCHOOL_HOME, wait_until="domcontentloaded", timeout=45000)
+                                    continue
+                                raise
                             portal_attempts = 0
                             timetable_redirects = 0
+                            password_auto_attempted = False
+                            submitted = False
+                            if submission:
+                                submission.close()
+                                submission = None
                             ready, next_check = True, time.monotonic() + 600
                             if visible:
                                 page.wait_for_timeout(2000)
@@ -725,8 +866,9 @@ def run(job, visible=False):
                             continue
                         portal_attempts += 1
                         if portal_attempts > 3:
-                            update("needs_login", "学校门户与教务系统跳转未完成，请重新启动维护并完成验证码登录")
+                            update("needs_login", "学校门户与教务系统跳转未完成，请重新启动维护并完成登录")
                             break
+                        submit_deadline = time.monotonic() + 45
                         update("continuing", "正在恢复教务系统会话")
                         page.goto(SCHOOL_HOME, wait_until="domcontentloaded", timeout=45000)
                     elif location.hostname == "tls.ccsut.cn":
@@ -742,6 +884,11 @@ def run(job, visible=False):
                                     _verify_and_mark_connected(context, page, worker, saved.get("account", ""))
                                     portal_attempts = 0
                                     timetable_redirects = 0
+                                    password_auto_attempted = False
+                                    submitted = False
+                                    if submission:
+                                        submission.close()
+                                        submission = None
                                     ready, next_check = True, time.monotonic() + 600
                                     continue
                                 except (AcademicError, ValueError):
@@ -756,12 +903,14 @@ def run(job, visible=False):
                         if (not visible and not gateway_recovered and current_path != entry_path
                                 and _is_student_access_denied(page)):
                             gateway_recovered = True
+                            submit_deadline = time.monotonic() + 45
                             update("continuing", "正在切换至学生端课表页面验证连接")
                             page.goto(worker.ENTRY, wait_until="domcontentloaded", timeout=30000)
                             continue
                         if (not visible and not gateway_recovered and current_path == "/admin"
                                 and now - gateway_since >= GATEWAY_RECOVERY_SECONDS):
                             gateway_recovered = True
+                            submit_deadline = time.monotonic() + 45
                             update("continuing", "教务系统首页加载较慢，正在尝试直接验证课表连接")
                             page.goto(worker.ENTRY, wait_until="domcontentloaded", timeout=30000)
                             continue
@@ -778,6 +927,7 @@ def run(job, visible=False):
                             if not continued or time.monotonic() - continued >= 10:
                                 if continue_school_login(page):
                                     continued = time.monotonic()
+                                    submit_deadline = time.monotonic() + 45
                                     update("continuing", "正在通过统一认证进入教务系统")
                         elif continued and time.monotonic() - continued >= 3:
                             # Leave the login page's navigation alone until it reaches the school.
@@ -793,33 +943,63 @@ def run(job, visible=False):
                                 _verify_and_mark_connected(context, page, worker, saved.get("account", ""))
                                 portal_attempts = 0
                                 timetable_redirects = 0
+                                password_auto_attempted = False
+                                submitted = False
+                                if submission:
+                                    submission.close()
+                                    submission = None
                                 ready, next_check = True, time.monotonic() + 600
                                 if visible:
                                     page.wait_for_timeout(2000)
                                     return "handoff"
                     elif status()["state"] in ("submitting", "continuing", "manual_waiting"):
-                        error = submission.error() if submitted and submission else page_error(page)
+                        current_method = status().get("login_method", "sms")
+                        if (not visible and submitted and location.hostname == "auth.ccsut.cn"
+                                and current_method == "password" and security_visible(page)):
+                            submitted = False
+                            update("security_verification", "学校触发了安全验证，请在下方学校画面手动拖动滑块", diagnostic=False)
+                            next_frame = 0
+                            continue
+                        error = submission.error() if submitted and submission else page_error(page, method=current_method)
                         if (not visible and not submitted and location.hostname == "auth.ccsut.cn"
                                 and saved.get("account") and select_login(page, saved["account"])):
-                            if status().get("login_method", "sms") == "sms":
+                            if current_method == "sms":
                                 update("ready_for_code", "手机号已填入，请点击获取验证码")
+                            elif current_method == "password":
+                                if saved.get("password") and not password_auto_attempted:
+                                    submit_password_now(saved["password"], "已填入账号密码，正在自动登录教务系统")
+                                else:
+                                    update("waiting_password", "账号已填入，请输入学校登录密码")
                         elif error and location.hostname == "auth.ccsut.cn" and not visible:
-                            prepare(page, saved["account"])
+                            if current_method == "password":
+                                prepare_password(page, saved.get("account", ""))
+                            else:
+                                prepare(page, saved["account"])
                             capture_login_page(page)
                             submitted = False
-                            report_login_error(error)
+                            report_login_error(error, method=current_method)
                         elif not visible and time.monotonic() > submit_deadline:
                             if location.hostname == "auth.ccsut.cn":
                                 capture_login_page(page)
                                 submitted = False
-                                update("waiting_code", "学校响应较慢，尚未确认登录；可重新提交验证码或切换登录方式", diagnostic=True)
+                                if current_method == "password":
+                                    update("waiting_password", "学校响应较慢，尚未确认登录；可重新提交密码或切换登录方式", diagnostic=True)
+                                else:
+                                    update("waiting_code", "学校响应较慢，尚未确认登录；可重新提交验证码或切换登录方式", diagnostic=True)
                             else:
                                 update("needs_login", "登录停留在中间页面，请反馈当前页面域名")
                                 break
                     elif status()["state"] in ("starting", "checking", "recovering"):
+                        current_method = status().get("login_method", "sms")
                         if saved.get("account") and select_login(page, saved["account"]):
-                            if not visible and status().get("login_method", "sms") == "sms":
-                                update("ready_for_code", "手机号已填入，请点击获取验证码")
+                            if not visible:
+                                if current_method == "sms":
+                                    update("ready_for_code", "手机号已填入，请点击获取验证码")
+                                elif current_method == "password":
+                                    if saved.get("password") and not password_auto_attempted:
+                                        submit_password_now(saved["password"], "已填入账号密码，正在自动登录教务系统")
+                                    else:
+                                        update("waiting_password", "账号已填入，请输入学校登录密码")
                         elif time.monotonic() > deadline:
                             update("needs_login", "学校登录页面未能自动处理，请使用高级连接或稍后重试")
                             break
@@ -836,16 +1016,22 @@ def run(job, visible=False):
                         if current_state in {"security_verification", "sending_code", "sms_unconfirmed"}:
                             challenge_visible = security_visible(page)
                             if current_state == "security_verification" and not challenge_visible:
-                                sms_deadline = now + 30
-                                update("sending_code", "安全验证已结束，正在确认短信发送；收到短信后可输入验证码", diagnostic=False)
-                            if not pointer_down and sms_sent(page) and not challenge_visible:
-                                update("waiting_code", "学校已开始短信倒计时，请输入收到的验证码", diagnostic=False)
-                            elif challenge_visible:
-                                if current_state != "security_verification":
-                                    update("security_verification", "请在下方学校画面手动完成安全验证", diagnostic=False)
-                            elif sms_deadline and now > sms_deadline and current_state != "sms_unconfirmed":
-                                update("sms_unconfirmed", "尚未确认短信发送；如已收到验证码可直接提交，否则稍后重新获取", diagnostic=True)
-                                capture_login_page(page)
+                                if status().get("login_method", "sms") == "password":
+                                    submitted = True
+                                    submit_deadline, continued = now + 45, 0
+                                    update("submitting", "安全验证已结束，正在等待密码登录结果", diagnostic=False)
+                                else:
+                                    sms_deadline = now + 30
+                                    update("sending_code", "安全验证已结束，正在确认短信发送；收到短信后可输入验证码", diagnostic=False)
+                            if status().get("login_method", "sms") != "password":
+                                if not pointer_down and sms_sent(page) and not challenge_visible:
+                                    update("waiting_code", "学校已开始短信倒计时，请输入收到的验证码", diagnostic=False)
+                                elif challenge_visible:
+                                    if current_state != "security_verification":
+                                        update("security_verification", "请在下方学校画面手动完成安全验证", diagnostic=False)
+                                elif sms_deadline and now > sms_deadline and current_state != "sms_unconfirmed":
+                                    update("sms_unconfirmed", "尚未确认短信发送；如已收到验证码可直接提交，否则稍后重新获取", diagnostic=True)
+                                    capture_login_page(page)
                         if now >= next_frame and status()["state"] in {"waiting_qr", "security_verification"}:
                             try:
                                 capture_interaction(page, qr=status()["state"] == "waiting_qr")
@@ -868,13 +1054,17 @@ def run(job, visible=False):
                     if action == "stop":
                         update("stopped", "已停止学校登录维护")
                         break
+                    if action == "recheck":
+                        if ready:
+                            next_check = 0
+                        continue
                     # Commands queued before successful verification are now obsolete.
                     if ready or status()["state"] in ("submitting", "continuing"):
                         continue
                     if not visible and urlsplit(page.url).hostname != "auth.ccsut.cn":
                         update("needs_login", "学校登录步骤已变化，请重新发起登录")
                         break
-                    if action in {"switch_sms", "switch_wechat", "refresh_qr"}:
+                    if action in {"switch_sms", "switch_wechat", "switch_password", "refresh_qr"}:
                         if pointer_down:
                             if pointer_origin:
                                 page.mouse.move(*pointer_origin)
@@ -888,12 +1078,27 @@ def run(job, visible=False):
                             _state.pop("frame_error", None)
                         # Reload the same SSO URL to dismiss any pending challenge.
                         if action == "switch_sms":
+                            if not PHONE_RE.fullmatch(saved.get("account", "")):
+                                update("needs_login", "短信验证码登录需要保存 11 位手机号，请先停止维护并修改账号", diagnostic=False)
+                                continue
                             page.reload(wait_until="domcontentloaded", timeout=30000)
                             page.get_by_role("tab", name="验证码登录", exact=True).wait_for(state="visible", timeout=15000)
                             if not prepare(page, saved["account"]):
                                 update("needs_login", "学校短信入口暂不可用，请重新启动登录", diagnostic=False)
                                 continue
                             update("ready_for_code", "手机号已填入，请点击获取验证码", login_method="sms", diagnostic=False)
+                        elif action == "switch_password":
+                            page.reload(wait_until="domcontentloaded", timeout=30000)
+                            page.get_by_role("tab", name="密码登录", exact=True).wait_for(state="visible", timeout=15000)
+                            if not prepare_password(page, saved.get("account", "")):
+                                update("needs_login", "学校密码登录入口暂不可用，请重新启动登录", diagnostic=False)
+                                continue
+                            save_maintenance(login_method="password")
+                            if saved.get("password"):
+                                submit_password_now(saved["password"], "已切换至密码登录，正在自动登录教务系统")
+                                deadline = time.monotonic() + LOGIN_IDLE_SECONDS
+                                continue
+                            update("waiting_password", "已切换至密码登录，请输入密码后提交", login_method="password", diagnostic=False)
                         else:
                             if not prepare_wechat(page, refresh=True):
                                 update("needs_login", "学校扫码入口暂不可用，请重新启动登录", diagnostic=False)
@@ -940,7 +1145,12 @@ def run(job, visible=False):
                             _, code = nxt
                     elif action == "interact":
                         if urlsplit(page.url).hostname != "auth.ccsut.cn" or not security_visible(page):
-                            update("sending_code", "安全验证页面已变化，正在确认短信发送结果", diagnostic=False)
+                            if status().get("login_method", "sms") == "password":
+                                submitted = True
+                                submit_deadline, continued = time.monotonic() + 45, 0
+                                update("submitting", "安全验证页面已变化，正在确认密码登录结果", diagnostic=False)
+                            else:
+                                update("sending_code", "安全验证页面已变化，正在确认短信发送结果", diagnostic=False)
                             continue
                         points = validate_gesture(code)
                         page.mouse.move(*_pointer_coords(page, points[0][0], points[0][1]))
@@ -964,13 +1174,25 @@ def run(job, visible=False):
                         sms_form(page).locator('input[formcontrolname="code"]').fill(code)
                         if submission:
                             submission.close()
-                        submission = LoginSubmission(page)
+                        submission = LoginSubmission(page, method="sms")
                         submitted = True
                         submit_deadline, continued = time.monotonic() + 45, 0
                         update("submitting", "正在验证登录并等待进入教务系统，请勿重复提交", diagnostic=False)
                         sms_form(page).get_by_role("button", name="登录", exact=True).click()
                         page.wait_for_timeout(800)
                         code = ""
+                    elif action == "submit_password":
+                        pwd = code or saved.get("password", "")
+                        code = ""
+                        if not pwd or not saved.get("account"):
+                            update("waiting_password", "缺少学校账号或密码，请输入密码后重试", diagnostic=False)
+                            continue
+                        if not prepare_password(page, saved["account"]):
+                            update("needs_login", "学校密码登录入口暂不可用，请重新启动登录", diagnostic=False)
+                            pwd = ""
+                            continue
+                        submit_password_now(pwd, "正在验证账号密码并等待进入教务系统，请勿重复提交")
+                        pwd = ""
             finally:
                 if submission:
                     submission.close()

@@ -25,6 +25,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(login, "_state", {"state": "not_started", "message": "test"})
     monkeypatch.setattr(login, "_frame_bytes", b"")
     monkeypatch.setattr(login, "_frame_media_type", "image/png")
+    monkeypatch.setattr(login, "_last_recheck_trigger", 0.0)
     monkeypatch.setattr(login.academic_mail, "connection_event", lambda state: None)
 
 
@@ -1186,3 +1187,541 @@ def test_student_denied_home_switches_immediately_to_student_timetable(school_pa
         timeout.cancel()
     assert requests == [login.SCHOOL_HOME, entry]
     assert exported == [entry]
+
+
+def test_save_credentials_supports_student_id_and_encrypted_password():
+    login.save_credentials("2023123456", "MySecret!123")
+    raw = login.CREDENTIALS.read_bytes()
+    assert b"2023123456" not in raw
+    assert b"MySecret!123" not in raw
+    assert login.credentials() == {"account": "2023123456", "password": "MySecret!123"}
+    result = login.status()
+    assert result["saved"] is True
+    assert result["account"] == "2023123456"
+    assert result["has_password"] is True
+    assert "password" not in result
+    assert "MySecret!123" not in str(result)
+
+    # Blank password on the same account preserves existing password.
+    login.save_credentials("2023123456", "")
+    assert login.credentials() == {"account": "2023123456", "password": "MySecret!123"}
+
+    # Switching to another student ID without a password does not carry over the old password.
+    with pytest.raises(AcademicError):
+        login.save_credentials("2023999999", "")
+
+    # Clearing password on a phone number removes password while keeping phone.
+    login.save_credentials("13800138000", "PhonePass!1")
+    assert login.status()["has_password"] is True
+    login.save_credentials("13800138000", "", clear_password=True)
+    assert login.credentials() == {"account": "13800138000"}
+    assert login.status()["has_password"] is False
+
+
+def test_start_sms_requires_phone_when_student_id_saved(monkeypatch):
+    login.save_credentials("2023123456", "MySecret!123")
+    with pytest.raises(AcademicError) as error:
+        login.start(method="sms")
+    assert error.value.status == 422
+
+    login.save_maintenance(enabled=True, login_method="password")
+    calls = []
+    monkeypatch.setattr(login, "start", lambda **kw: calls.append(kw))
+    login.resume()
+    assert calls == [{"automatic": True, "method": "password"}]
+
+
+def test_submit_password_validation_and_mail_alerts(monkeypatch):
+    events = []
+    monkeypatch.setattr(login.academic_mail, "connection_event", events.append)
+    login.save_credentials("13800138000")
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(job_id="job", state="waiting_password", login_method="password")
+
+    with pytest.raises(AcademicError) as error:
+        login.command("submit_password", "job", "")
+    assert error.value.status == 422
+
+    # Preserves exact characters (no .strip()) and never leaks into status().
+    login.command("submit_password", "job", " pass!123 ")
+    assert login._commands.get_nowait() == ("submit_password", " pass!123 ")
+    assert "pass!123" not in str(login.status())
+
+    # Automatic recovery failure triggers mail alert; manual interaction does not.
+    login.save_maintenance(enabled=True, last_verified_at="2026-10-09T14:00:00+00:00")
+    login._state.update(automatic=True, user_interacting=True)
+    login.report_login_error("账号或密码错误", method="password")
+    assert login.status()["state"] == "waiting_password"
+    assert events == []
+    login._state.update(automatic=True, user_interacting=False)
+    login.report_login_error("账号或密码错误", method="password")
+    assert events == ["needs_login"]
+
+
+def test_router_models_accept_password_login():
+    from app.routers.academic import SchoolCredentialsIn, SchoolLoginCommandIn, SchoolLoginStartIn
+
+    creds = SchoolCredentialsIn(account="2023123456", password="secret")
+    assert creds.account == "2023123456" and creds.password == "secret"
+    start_in = SchoolLoginStartIn(method="password")
+    assert start_in.method == "password"
+    cmd_switch = SchoolLoginCommandIn(job_id="job", action="switch_password")
+    assert cmd_switch.action == "switch_password"
+    cmd_submit = SchoolLoginCommandIn(job_id="job", action="submit_password", code="secret")
+    assert cmd_submit.action == "submit_password"
+
+
+def test_prepare_password_uses_password_tab_and_never_fills_other_origin(school_page):
+    class OtherPage:
+        url = "https://example.com/login"
+        def get_by_role(self, *args, **kwargs):
+            pytest.fail("must not touch unknown origin")
+
+    assert not login.prepare_password(OtherPage(), "2023123456")
+
+    html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false;document.querySelector('#sms').hidden=true">密码登录</button>
+        <button role="tab" onclick="document.querySelector('#sms').hidden=false;document.querySelector('#pwd').hidden=true">验证码登录</button>
+        <form id="pwd" hidden><input formcontrolname="username"><input formcontrolname="password" type="password"><button type="submit">登录</button></form>
+        <form id="sms"><input formcontrolname="username"><input formcontrolname="code"><button type="submit">登录</button></form>"""
+    school_page.route("**/*", lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"))
+    school_page.goto("https://auth.ccsut.cn/backstage/cas/login")
+    assert login.prepare_password(school_page, "2023123456")
+    assert login.password_form(school_page).locator('input[formcontrolname="username"]').input_value() == "2023123456"
+    assert school_page.locator('#sms input[formcontrolname="username"]').input_value() == ""
+
+
+def test_run_password_login_auto_submits_and_connects_without_captcha(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false">密码登录</button>
+        <form id="pwd" hidden onsubmit="event.preventDefault();
+            const u=this.querySelector('[formcontrolname=username]').value;
+            const p=this.querySelector('[formcontrolname=password]').value;
+            setTimeout(() => location.href=(u==='2023123456' && p==='correct-pass') ? 'ENTRY' : '/backstage/cas/login?failed=1', 200)">
+            <input formcontrolname="username">
+            <input formcontrolname="password" type="password">
+            <button type="submit">登录</button>
+        </form>""".replace("ENTRY", entry)
+
+    def route_school(route):
+        url = route.request.url
+        if url == login.SCHOOL_HOME:
+            route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+        elif url == entry:
+            route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    states = []
+    exported = []
+    original_update = login.update
+
+    def update(state, message, **details):
+        original_update(state, message, **details)
+        states.append(state)
+        if state == "connected":
+            login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "2023123456", "password": "correct-pass"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(
+        ENTRY=entry, export_verified=lambda ctx, pg, expected: exported.append(expected)))
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="password")
+    timer = threading.Timer(12, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    assert "submitting" in states, states
+    assert "connected" in states, states
+    assert exported == ["2023123456"]
+    assert not set(states) & {"ready_for_code", "sending_code", "waiting_code", "waiting_qr", "waiting_password"}
+
+
+def test_run_password_login_wrong_password_stops_auto_retry_and_accepts_manual_retry(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false">密码登录</button>
+        <form id="pwd" hidden onsubmit="event.preventDefault();
+            const p=this.querySelector('[formcontrolname=password]').value;
+            setTimeout(() => location.href=(p==='good-pass') ? 'ENTRY' : '/backstage/cas/login?failed=1', 400)">
+            <input formcontrolname="username">
+            <input formcontrolname="password" type="password">
+            <button type="submit">登录</button>
+        </form>""".replace("ENTRY", entry)
+
+    def route_school(route):
+        url = route.request.url
+        if url == login.SCHOOL_HOME:
+            route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+        elif url == entry:
+            route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            err = "<script>window.bridgeData={errors:['Username or Password is invalid.']}</script>" if "failed=1" in url else ""
+            route.fulfill(body=html + err, content_type="text/html; charset=utf-8")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    states = []
+    original_update = login.update
+
+    def update(state, message, **details):
+        original_update(state, message, **details)
+        states.append(state)
+        if state == "waiting_password" and states.count("waiting_password") == 1:
+            login.command("submit_password", "job", "good-pass")
+        elif state == "connected":
+            login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "2023123456", "password": "wrong-pass"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=lambda *a: None))
+    monkeypatch.setattr(login, "_thread", Running())
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="password")
+    timer = threading.Timer(15, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    assert states.count("submitting") == 2, states
+    assert states.count("waiting_password") == 1, states
+    assert "connected" in states, states
+
+
+def test_run_switch_to_password_without_saved_password_and_submit(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false;document.querySelector('#sms').hidden=true">密码登录</button>
+        <button role="tab" onclick="document.querySelector('#sms').hidden=false;document.querySelector('#pwd').hidden=true">验证码登录</button>
+        <form id="pwd" hidden onsubmit="event.preventDefault();
+            const p=this.querySelector('[formcontrolname=password]').value;
+            setTimeout(() => location.href=(p==='one-time-pass') ? 'ENTRY' : '/backstage/cas/login?failed=1', 200)">
+            <input formcontrolname="username">
+            <input formcontrolname="password" type="password">
+            <button type="submit">登录</button>
+        </form>
+        <form id="sms" hidden><input formcontrolname="username"><input formcontrolname="code"></form>""".replace("ENTRY", entry)
+
+    def route_school(route):
+        url = route.request.url
+        if url == login.SCHOOL_HOME:
+            route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+        elif url == entry:
+            route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    states = []
+    original_update = login.update
+
+    def update(state, message, **details):
+        original_update(state, message, **details)
+        states.append(state)
+        if state == "ready_for_code" and states.count("ready_for_code") == 1:
+            login.command("switch_password", "job")
+        elif state == "waiting_password" and states.count("waiting_password") == 1:
+            login.command("submit_password", "job", "one-time-pass")
+        elif state == "connected":
+            login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "13800138000"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=lambda *a: None))
+    monkeypatch.setattr(login, "_thread", Running())
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="sms")
+    timer = threading.Timer(15, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    assert "ready_for_code" in states, states
+    assert "waiting_password" in states, states
+    assert "connected" in states, states
+
+
+def test_trigger_recheck_wakes_connected_session_with_cooldown(monkeypatch):
+    # Not running or not connected -> no-op.
+    assert login.trigger_recheck() is False
+    monkeypatch.setattr(login, "_thread", Running())
+    login._state.update(state="waiting_password")
+    assert login.trigger_recheck() is False
+
+    # Connected -> queues one recheck, then respects cooldown.
+    login._state.update(state="connected")
+    assert login.trigger_recheck() is True
+    assert login._commands.get_nowait() == ("recheck", "")
+    assert login.trigger_recheck() is False
+
+
+def test_run_password_auto_relogins_immediately_on_disconnect_recheck(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    expired = {"flag": False}
+    html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false">密码登录</button>
+        <form id="pwd" hidden onsubmit="event.preventDefault();
+            const p=this.querySelector('[formcontrolname=password]').value;
+            setTimeout(() => location.href=(p==='good-pass') ? 'ENTRY?relogged=1' : '/backstage/cas/login?failed=1', 150)">
+            <input formcontrolname="username">
+            <input formcontrolname="password" type="password">
+            <button type="submit">登录</button>
+        </form>""".replace("ENTRY", entry)
+
+    def route_school(route):
+        url = route.request.url
+        if url == login.SCHOOL_HOME:
+            route.fulfill(body=f"<script>location.href='{entry}'</script>", content_type="text/html")
+        elif url.startswith(entry):
+            if expired["flag"] and "relogged=1" not in url:
+                route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+            else:
+                route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    states = []
+    original_update = login.update
+
+    def update(state, message, **details):
+        original_update(state, message, **details)
+        states.append(state)
+        if state == "connected":
+            if states.count("connected") == 1:
+                expired["flag"] = True
+                assert login.trigger_recheck() is True
+            else:
+                login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "2023123456", "password": "good-pass"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=lambda *a: None))
+    monkeypatch.setattr(login, "_thread", Running())
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="password")
+    timer = threading.Timer(15, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    assert states.count("connected") == 2, states
+    assert "checking" in states, states
+    assert "submitting" in states, states
+    assert "needs_login" not in states, states
+
+
+def test_run_password_stale_cookie_expiry_recovers_once_without_looping(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    logged_in = {"ok": False}
+    html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false">密码登录</button>
+        <form id="pwd" hidden onsubmit="event.preventDefault();
+            setTimeout(() => location.href='ENTRY?fresh=1', 150)">
+            <input formcontrolname="username">
+            <input formcontrolname="password" type="password">
+            <button type="submit">登录</button>
+        </form>""".replace("ENTRY", entry)
+
+    def route_school(route):
+        url = route.request.url
+        if url == login.SCHOOL_HOME:
+            if not logged_in["ok"]:
+                logged_in["ok"] = True
+                route.fulfill(body=f"<script>location.href='{entry}'</script>", content_type="text/html")
+            else:
+                route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+        elif url.startswith(entry):
+            route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            route.fulfill(body=html, content_type="text/html; charset=utf-8")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    verify_calls = []
+
+    def export_verified(ctx, pg, expected):
+        verify_calls.append(pg.url)
+        if "fresh=1" not in pg.url:
+            raise AcademicError("connection_expired", "expired", 409)
+
+    states = []
+    original_update = login.update
+
+    def update(state, message, **details):
+        original_update(state, message, **details)
+        states.append(state)
+        if state == "connected":
+            login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "2023123456", "password": "good-pass"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=export_verified))
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="password")
+    timer = threading.Timer(15, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    assert "recovering" in states, states
+    assert "submitting" in states, states
+    assert "connected" in states, states
+    assert len(verify_calls) == 2
+
+
+def test_run_password_relogin_via_admin_login_gateway_after_initial_password_login(school_page, monkeypatch):
+    from types import SimpleNamespace
+
+    from playwright import sync_api
+
+    context = school_page.context
+    entry = "https://tls.ccsut.cn/admin/xsd/pkgl/xskb/queryKbForXsd"
+    gateway = "https://tls.ccsut.cn/admin/login"
+    auth = "https://auth.ccsut.cn/backstage/cas/login"
+    session = {"expired": False}
+    gateway_html = f'<meta charset="utf-8"><button onclick="location.href=\'{auth}\'">统一认证登录</button>'
+    auth_html = """<meta charset="utf-8">
+        <button role="tab" onclick="document.querySelector('#pwd').hidden=false">密码登录</button>
+        <form id="pwd" hidden onsubmit="event.preventDefault();
+            setTimeout(() => location.href='ENTRY?ok=1', 150)">
+            <input formcontrolname="username">
+            <input formcontrolname="password" type="password">
+            <button type="submit">登录</button>
+        </form>""".replace("ENTRY", entry)
+
+    def route_school(route):
+        url = route.request.url
+        if url == login.SCHOOL_HOME:
+            route.fulfill(body=f"<script>location.href='{auth}'</script>", content_type="text/html")
+        elif url == gateway:
+            route.fulfill(body=gateway_html, content_type="text/html; charset=utf-8")
+        elif url.startswith(entry):
+            if session["expired"] and "ok=1" not in url:
+                route.fulfill(body=f"<script>location.href='{gateway}'</script>", content_type="text/html")
+            else:
+                route.fulfill(body='<input id="xnxq"><input id="xhid">', content_type="text/html")
+        else:
+            route.fulfill(body=auth_html, content_type="text/html; charset=utf-8")
+
+    context.route("**/*", route_school)
+
+    class Engine:
+        chromium = SimpleNamespace(launch_persistent_context=lambda *a, **kw: context)
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+
+    states = []
+    original_update = login.update
+
+    def update(state, message, **details):
+        original_update(state, message, **details)
+        states.append(state)
+        if state == "connected":
+            if states.count("connected") == 1:
+                session["expired"] = True
+                assert login.trigger_recheck() is True
+            else:
+                login._stop_event.set()
+
+    monkeypatch.setattr(sync_api, "sync_playwright", Engine)
+    monkeypatch.setattr(login, "credentials", lambda: {"account": "2023123456", "password": "good-pass"})
+    monkeypatch.setattr(login, "school_module", lambda: SimpleNamespace(ENTRY=entry, export_verified=lambda *a: None))
+    monkeypatch.setattr(login, "_thread", Running())
+    monkeypatch.setattr(login, "update", update)
+    login._state.update(job_id="job", state="starting", login_method="password")
+    timer = threading.Timer(15, login._stop_event.set)
+    timer.start()
+    try:
+        login.run("job")
+    finally:
+        timer.cancel()
+
+    assert states.count("connected") == 2, states
+    assert states.count("submitting") == 2, states
+    assert "continuing" in states, states
+    assert "waiting_password" not in states, states

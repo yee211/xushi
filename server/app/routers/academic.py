@@ -119,12 +119,14 @@ def restore_backup(backup_id: int, user=Depends(get_current_user)):
 
 
 class SchoolCredentialsIn(BaseModel):
-    account: str = Field(pattern=r"^1[0-9]{10}$")
+    account: str = Field(min_length=2, max_length=64)
+    password: str = Field(default="", max_length=128)
+    clear_password: bool = False
 
 
 class SchoolLoginCommandIn(BaseModel):
     job_id: str = Field(min_length=1, max_length=80)
-    action: str = Field(pattern=r"^(send_code|submit_code|switch_sms|switch_wechat|refresh_qr|interact|pointer|stop)$")
+    action: str = Field(pattern=r"^(send_code|submit_code|submit_password|switch_sms|switch_wechat|switch_password|refresh_qr|interact|pointer|stop)$")
     code: str = Field(default="", max_length=6000)
 
 
@@ -153,8 +155,8 @@ def school_mail_config(payload: SchoolMailIn, admin=Depends(require_superadmin))
 @router.put("/api/admin/academic/login/credentials")
 def school_credentials(payload: SchoolCredentialsIn, admin=Depends(require_superadmin)):
     if academic_login.status()["running"]:
-        raise HTTPException(409, "请先停止登录维护，再更换手机号")
-    invoke(academic_login.save_credentials, payload.account)
+        raise HTTPException(409, "请先停止登录维护，再修改学校账号凭据")
+    invoke(academic_login.save_credentials, payload.account, payload.password, clear_password=payload.clear_password)
     return academic_login.status()
 
 
@@ -165,7 +167,7 @@ def delete_school_credentials(admin=Depends(require_superadmin)):
 
 
 class SchoolLoginStartIn(BaseModel):
-    method: str = Field(default="sms", pattern=r"^(sms|wechat)$")
+    method: str = Field(default="sms", pattern=r"^(sms|wechat|password)$")
 
 
 @router.post("/api/admin/academic/login/start")
